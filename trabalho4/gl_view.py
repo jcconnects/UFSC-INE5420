@@ -164,7 +164,7 @@ class RobotView(QOpenGLWidget):
         if self._last_mouse is not None and event.buttons() & Qt.MouseButton.LeftButton:
             delta = event.position() - self._last_mouse
             self.yaw -= delta.x() * 0.4
-            self.pitch = max(-5.0, min(80.0, self.pitch + delta.y() * 0.4))
+            self.pitch = max(0.0, min(80.0, self.pitch + delta.y() * 0.4))  # never under the floor
             self.update()
         self._last_mouse = event.position()
 
