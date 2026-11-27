@@ -9,8 +9,9 @@
 > **Escopo futuro considerado no desenho** (specs em `docs/trabalhos/`): transformações 2D (1.2),
 > rotação de window + coordenadas normalizadas SCN + I/O `.obj` (1.3), clipping + polígono preenchido (1.4),
 > curvas 2D (1.5/1.6), **3D: Point3D/Object3D + projeção paralela (1.7) e perspectiva (1.8)**,
-> superfícies bicúbicas (1.9/1.10). Os trabalhos 2.0/3.0/4.0 saem do SGI (Blender, shaders, OpenGL) e
-> não pressionam esta arquitetura.
+> superfícies bicúbicas (1.9/1.10). Os trabalhos 2.0 e 4.0 saem do SGI (Blender, OpenGL); o 3.0
+> (*pixel shading*, na variante que estende o SGI) volta a ele e só acrescenta o estágio `RASTER` no fim do
+> pipeline (ver "Estado no 3.0").
 
 ## 1. A decisão central: 2D→3D é uma mudança de *pipeline*, não de reescrita
 
@@ -57,12 +58,14 @@ Passar de 2D a 3D = inserir um item na lista + trocar o tipo de coordenada. Nada
 │    viewport_widget.py   canvas: SÓ drawPoint/drawLine           │
 │    object_dialog.py     diálogo "adicionar objeto" (+cor, +fill)│
 │    transform_dialog.py  entrada de transformações (a partir 1.2)│
+│    (3.0: nos modos raster o canvas só exibe o framebuffer)     │
 └───────────────▲───────────────────────────────────────────────┘
                 │ depende de
 ┌───────────────┴───────────────────────────────────────────────┐
 │  app/            (orquestração — sem Qt, sem pixels)            │
 │    controller.py        estado + monta e roda o pipeline        │
 │    render_pipeline.py   lista ordenada de estágios (a espinha)  │
+│    rasterizer.py        estágio RASTER: comandos → pixels (3.0) │
 └───────────────▲───────────────────────────────────────────────┘
                 │ depende de
 ┌───────────────┴───────────────────────────────────────────────┐
@@ -80,6 +83,8 @@ Passar de 2D a 3D = inserir um item na lista + trocar o tipo de coordenada. Nada
 │    projection.py        3D→2D (estratégia: paralela/perspectiva)│
 │    clipping.py          ponto/linha/polígono/curva              │
 │    viewport.py          SCN/2D → tela (sem distorcer)           │
+│    framebuffer.py       cor + Z-buffer, pixel/reta/trapézio (3.0)│
+│    lighting.py          iluminação de Phong por pixel (3.0)     │
 │  persistence/    (nome `persistence`, não `io`: `io` colidiria │
 │    obj_descriptor.py    com a stdlib) — leitura/escrita .obj    │
 │    parser.py            parse de "(x,y[,z]),..." e de ";" (1.9) │
@@ -323,6 +328,53 @@ Passar de 2D a 3D = inserir um item na lista + trocar o tipo de coordenada. Nada
 > functions uniformes (prende a reconstrução de DD e a transposta de M_BS), linhas iguais = a B-Spline do
 > 1.6, vizinhos dividindo a curva da borda, e o round-trip `.obj` de superfícies e curvas.
 
+> **Estado no 3.0 (implementado).** O 3.0 (*pixel shading*, a variante que estende o SGI) **acrescenta um
+> estágio no fim do pipeline** — `RASTER`, depois da viewport — e um tipo de objeto, sem reescrever estágio
+> algum. **Framebuffer:** nasceu `domain/framebuffer.py` (numpy, sem Qt; `numpy` virou dependência de runtime):
+> buffer de cor RGB + buffer de profundidade (o Z-buffer) do tamanho do subcanvas, com as funções da spec —
+> `clear` (cor **e** profundidade, que volta a +∞, "nada desenhado aqui"), `set_pixel`, `draw_line`
+> (Bresenham inteiro, todos os octantes), `fill_trapezoid` (o **trapézio alinhado**, entre duas horizontais e
+> duas arestas: as linhas de varredura e os spans são calculados como arrays), `fill_triangle` (ordenado por
+> y, a aresta longa a–c e o vértice do meio b cortam o triângulo em dois trapézios) e `fill_polygon` (fatias
+> horizontais nos y dos vértices e dos cruzamentos de arestas; em cada fatia as arestas são pareadas da
+> esquerda para a direita — a regra par-ímpar —, o que cobre polígono côncavo e auto-intersectante, que um
+> leque de triângulos não cobriria). Toda escrita é recortada na borda do framebuffer. **Regra de
+> preenchimento:** o pixel (x, y) é amostrado no centro (x+½, y+½) e entra se o centro está em
+> [topo, base) × [esquerda, direita), então triângulos vizinhos não deixam fresta nem pintam um pixel duas
+> vezes (testado). **Varyings e shader:** cada vértice leva valores (`varyings`, como no GLSL) interpolados
+> até cada pixel, e um *shader* (callback) transforma os valores de um span em cores e, se quiser,
+> profundidades; com profundidades, o framebuffer aplica o **teste do Z-buffer** dos slides
+> (`z < zbuffer[x,y]` → escreve cor e z). **Phong:** `domain/lighting.py` — `Material(ka, kd, ks, n)` e
+> `phong(...)`, vetorizado por pixel: `I = Ia·ka + Il·[kd·(N·L) + ks·(R·V)ⁿ]`, `R = 2(N·L)N − L`, com
+> `Ia = Il = 1` (luz branca, sem atenuação); ambiente e difusa tomam a cor do objeto, o especular é o branco
+> da luz, e a luz atrás da face (`N·L ≤ 0`) deixa só a ambiente. Os testes conferem os números com a fórmula
+> calculada à parte. **Malha:** `objects.Mesh` (`ObjectType.MESH`): vértices + faces (índices,
+> anti-horário visto de fora), `triangles()` (leque por face), `vertex_normals()` (soma das normais das
+> faces, ponderadas pela área) e `to_segments()` = as arestas, cada aresta compartilhada uma vez. No `.obj`, um
+> objeto **só de faces** `f` (o que o Blender exporta) agora é `Mesh` — até o 1.10 era o `Object3D` das suas
+> arestas, e no modo wireframe ele aparece idêntico —; faces misturadas com `l` seguem `Object3D`, e a
+> exportação grava `f`. **Pipeline:** `render(..., faces=True)` emite cada malha como `DrawTriangle` (comando
+> neutro novo) em vez das `DrawLine` das arestas. Cada vértice é mapeado uma vez e leva o pixel, `1/W`, a
+> profundidade (distância à origem da vista ao longo de −VPN: o COP na perspectiva, o VRP na paralela) e,
+> para o Phong, posição, normal e direção ao observador (COP − P na perspectiva, o VPN na paralela). Os
+> triângulos **não** são recortados em SCN: a borda do framebuffer recorta cada pixel; um triângulo com
+> vértice atrás do COP é descartado (atalho anotado no código). **Interpolação correta em perspectiva:** um
+> valor só é linear na tela dividido por W, então cada varying viaja como `valor/W` junto de `1/W`, e o shader
+> divide de volta em cada pixel (na paralela W ≡ 1). **Estágio RASTER:** `app/rasterizer.py` executa a lista
+> de comandos num framebuffer limpo, conforme o `RenderMode`: `RASTER` (3.1: faces chapadas, sem
+> profundidade — vale a ordem de desenho), `ZBUFFER` (3.2: faces chapadas com o teste de profundidade) e
+> `PHONG` (3.3: faces iluminadas por pixel); pontos, retas e polígonos preenchidos vão para o framebuffer em
+> todos os modos raster, sem profundidade. `WIREFRAME` é o caminho do módulo 1, intocado. **Controller:**
+> `render_mode`, `light` (luz pontual fixa no mundo) e `material`, com setters; `render_frame(w, h, margem)`
+> devolve o framebuffer do subcanvas (uma `ViewportTransform` só dele). **GUI:** nos modos raster o
+> `ViewportWidget` só exibe o framebuffer (`QImage` sobre o subcanvas) — nenhuma primitiva do Qt desenha a
+> cena; a sidebar ganhou a seção *Rendering* (modo, luz x/y/z, ka/kd/ks/n) e passou a rolar (já passava da
+> altura de muitas telas); o *Add object* não oferece `mesh` (malhas vêm do `.obj`). **Samples:**
+> `samples/3d/sphere.obj`, `torus.obj` e `zbuffer_scene.obj` (uma bola atravessando um bloco cujas faces têm
+> vértices próprios — arestas vivas no Phong), com faces orientadas para fora. **Desempenho:** ~30–100 ms por
+> quadro para ~500 triângulos e ~0,3 s para mil a quatro mil no Phong (o custo fixo de cada chamada numpy por
+> trapézio domina) — o patamar da superfície B-Spline 20×20 do 1.10.
+
 ## 4. Módulos do domínio
 
 ### 4.1 `geometry.py` — dimensão-agnóstico desde o início
@@ -353,7 +405,8 @@ GraphicObject (abstrata)
        ├── BSpline      (1.6)  B-Spline uniforme por Forward Differences
        ├── Object3D     (1.7)  modelo de arame: lista de segmentos (pares de pontos 3D)
        ├── BezierSurface (1.9) lista de retalhos 4×4 → grade de curvas → segmentos
-       └── BSplineSurface (1.10) rede m×n (4×4 a 20×20) → sub-matrizes 4×4 → curvas por FD → segmentos
+       ├── BSplineSurface (1.10) rede m×n (4×4 a 20×20) → sub-matrizes 4×4 → curvas por FD → segmentos
+       └── Mesh          (3.0)  vértices + faces do .obj → arestas (wireframe) ou triângulos (raster)
 ```
 - **`to_segments()` é a chave:** o renderer só sabe desenhar segmentos. Curva, superfície e objeto 3D
   projetado todos entram por esse mesmo método. Adicionar um tipo novo = uma subclasse, zero mudança na GUI.
@@ -425,6 +478,7 @@ Pipeline 2D (1.1):        [ to_segments, normalize(≈id), viewport ]
 1.8 (implementado):       [ to_segments, view(VRP|COP), PROJECT(paralela|perspectiva ÷W), normalize, clip 2D, viewport ]
 1.9 (implementado):       mesmos estágios; a superfície entra como os segmentos da sua grade de curvas
 1.10 (implementado):      mesmos estágios; cada sub-matriz entra como suas curvas de s e t constantes (FD)
+3.0 (implementado):       [ ..., viewport, RASTER ] nos modos raster; a malha entra como DrawTriangle
 ```
 No 1.7 o "normalize" se dividiu em view + normalização com o PROJECT no meio (a ordem do algoritmo da aula);
 como os três são lineares, viram uma só matriz por frame (`normalization.world_to_scn_matrix`). No 1.8 a

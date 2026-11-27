@@ -16,7 +16,7 @@ Guia completo para rodar o Sistema Gráfico Interativo (Trabalho 1.1+) e sua su�
 
 Declaradas em [`pyproject.toml`](../pyproject.toml):
 
-- **Runtime:** `PyQt6` — GUI.
+- **Runtime:** `PyQt6` — GUI; `numpy` — framebuffer e iluminação por pixel (Trabalho 3.0).
 - **Dev:** `pytest` — testes.
 
 A primeira execução de qualquer comando `uv run` resolve e instala tudo automaticamente em `.venv/`
@@ -51,10 +51,12 @@ Abre a janela do SGI. A interface tem:
 | **Rotacionar a window (1.7)** | Sidebar *Window rotation*: eixo (*Roll* = VPN, *Pitch*, *Yaw*), ângulo, *Rotate window* / *Rotate opposite* |
 | **Reset view (1.7)** | Botão *Reset view*: volta VRP, VPN, VUP e zoom iniciais |
 | **Transformar objeto** | Selecione na lista → *Transform*: translação (dx, dy, dz), escala (sx, sy, sz) e rotação em torno do eixo X/Y/Z ou de um eixo arbitrário, passando pelo centro do objeto, pela origem ou por um ponto |
-| **Modelos 3D** | *Samples → 3D models* (eixos, cubo, pirâmide, paralelepípedo, casa 3D, rua, superfícies de Bézier e B-Spline) |
+| **Modelos 3D** | *Samples → 3D models* (eixos, cubo, pirâmide, paralelepípedo, casa 3D, rua, superfícies de Bézier e B-Spline; malhas do 3.0: esfera, toro e a cena do Z-buffer) |
 | **Projeção (1.8)** | Sidebar *Projection*: *Parallel orthogonal* (a do 1.7, padrão) ou *Perspective* |
 | **Centro de projeção (1.8)** | Slider ou campo *COP distance d* (só em perspectiva): d curto = grande angular, d longo = teleobjetiva. O COP e o campo de visão aparecem na margem inferior do canvas |
 | **Superfície de Bézier (1.9)** | *Add object* → tipo *surface*: pontos de controle 16 a 16, linhas da matriz separadas por `;` (ver abaixo); ou *Samples → 3D models → Bezier Surface* (3 retalhos, lida de um `.obj`) |
+| **Modo de renderização (3.0)** | Sidebar *Rendering*: *Wireframe* (o SGI do módulo 1, padrão), *Raster (no depth)*, *Z-buffer* ou *Phong* (ver abaixo) |
+| **Luz e material (3.0)** | Sidebar *Rendering*: posição da luz pontual (*Light x, y, z*, em coordenadas do mundo) e os coeficientes de Phong *ka*, *kd*, *ks* e *n* |
 | **Superfície B-Spline (1.10)** | *Add object* → tipo *bspline_surface*: a matriz de controle inteira, de 4×4 a 20×20, linhas separadas por `;` (ver abaixo); ou *Samples → 3D models → Bspline Surface* (16 retalhos, lida de um `.obj`) |
 
 ### Perspectiva (Trabalho 1.8)
@@ -137,6 +139,42 @@ Roteiro rápido:
 7. *File → Export .obj...* e depois *File → Import .obj...*: superfícies e curvas voltam iguais (a superfície
    B-Spline gravada como um `surf` só, as curvas como `curv`).
 8. *Samples → Curves* (lê `samples/curves.obj`): uma curva de Bézier e uma B-Spline, ambas lidas do arquivo.
+
+### Pixel shading: rasterização, Z-buffer e Phong (Trabalho 3.0)
+
+Nos modos *raster* o SGI desenha cada pixel ele mesmo, num **framebuffer** próprio (buffer de cor + buffer
+de profundidade), e a GUI só exibe a imagem pronta dentro do subcanvas. O framebuffer tem as funções da spec:
+**limpar** (cor e profundidade), **desenhar pixel**, **desenhar linha** (Bresenham), **desenhar trapézio
+alinhado** (a primitiva de preenchimento), **desenhar triângulo** (dois trapézios, cortados no vértice do
+meio) e **desenhar polígono** (pilha de trapézios, regra par-ímpar — vale para côncavo e auto-intersectante).
+
+| Modo | O que faz |
+|------|-----------|
+| *Wireframe* | O SGI do módulo 1, desenhado com as primitivas do Qt (padrão) |
+| *Raster (no depth)* (3.1) | Pontos, retas, polígonos preenchidos e as faces das malhas, rasterizados no framebuffer na ordem do display file, **sem** checar profundidade |
+| *Z-buffer* (3.2) | O mesmo, com as faces das malhas testadas no **Z-buffer**: em cada pixel fica a superfície mais próxima. Limpar o framebuffer também limpa as profundidades |
+| *Phong* (3.3) | O mesmo, com as faces das malhas iluminadas **por pixel** pelo modelo de Phong: `I = Ia·ka + Il·[kd·(N·L) + ks·(R·V)ⁿ]`, normais interpoladas (*Phong shading*) |
+
+Malhas (*mesh*) são os objetos `.obj` feitos de faces (`f`), como os exportados pelo Blender. No modo
+*Wireframe* elas aparecem como antes (as arestas); nos modos *raster*, preenchidas. Retas e curvas continuam
+sendo retas (sem profundidade nem iluminação) em todos os modos.
+
+Roteiro rápido:
+
+1. *Samples → 3D models → Zbuffer Scene*: uma bola atravessando um bloco.
+2. *Rendering → Raster (no depth)*: o bloco, desenhado por último, cobre a bola inteira — sem profundidade, vale
+   a ordem de desenho.
+3. *Rendering → Z-buffer*: a bola aparece na frente e o bloco corta a parte dela que fica atrás — cada pixel
+   mostra a superfície mais próxima, em qualquer ordem de desenho.
+4. *Rendering → Phong*: a bola ganha volume e brilho especular; o bloco, cujas faces têm vértices próprios, fica
+   com faces chapadas e arestas vivas. Orbite com o botão esquerdo: a luz é fixa no mundo, então a iluminação
+   muda conforme a vista.
+5. Mude *Light x, y, z* (por exemplo z = −300, atrás da cena: só a luz ambiente) e *ka*, *kd*, *ks*, *n*
+   (n grande concentra o brilho).
+6. *Samples → 3D models → Sphere* e *Torus* (Clear world antes): o toro esconde a própria metade de trás;
+   em *Perspective* a interpolação continua correta (corrigida pela perspectiva).
+7. Um polígono preenchido (*Add object* → *wireframe* + *Filled*) e qualquer objeto do módulo 1 também
+   aparecem nos modos *raster*, desenhados pelo framebuffer.
 
 ### Formato das coordenadas
 
