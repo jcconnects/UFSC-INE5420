@@ -1,6 +1,6 @@
 # Trabalho 4.0 - Modelos Hierárquicos com OpenGL ou Game Engine (atualizado)
 
-Vencimento: domingo, 20 dez. 2026, 09:41
+Vencimento: segunda, 30 nov. 2026, 12:00 (conferido no Moodle em 26/11/2026; a data anterior, 20 dez., estava desatualizada)
 
 ---
 
