@@ -10,7 +10,7 @@ import numpy as np
 from app.controller import Controller
 from app.rasterizer import RenderMode
 from domain.geometry import Point
-from domain.lighting import Material
+from domain.lighting import Light, Material
 from domain.objects import Mesh, ObjectType
 from domain.projection import ParallelProjection, PerspectiveProjection
 
@@ -90,7 +90,7 @@ def _lit_tile(light: Point) -> Controller:
     controller = Controller()
     controller.set_projection(PerspectiveProjection(200))
     controller.set_material(Material(ambient=0.1, diffuse=0.5, specular=0.2, shininess=10))
-    controller.set_light(light)
+    controller.set_light(Light(light))
     controller.display_file.add(_tile("tile", -80, -80, 80, 80, 0, (255, 255, 255)))
     return controller
 

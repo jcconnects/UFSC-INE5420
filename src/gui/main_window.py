@@ -44,7 +44,7 @@ from app.rasterizer import RenderMode
 from app.transform_request import build_matrix
 from domain.clipping import LineClipper
 from domain.geometry import Point
-from domain.lighting import Material
+from domain.lighting import Light, Material
 from domain.objects import ObjectType
 from domain.projection import ParallelProjection, PerspectiveProjection
 from domain.window import WindowAxis
@@ -342,8 +342,9 @@ class MainWindow(QMainWindow):
     def _rendering_controls(self) -> QWidget:
         # Trabalho 3.0: wireframe (the 1.x SGI) or a raster mode -- 3.1 raster
         # without depth, 3.2 Z-buffer, 3.3 Phong. Phong lights the meshes with
-        # one point light fixed in the world (orbit to watch the shading move)
-        # and one material: ka, kd, ks and the shininess n.
+        # one point light fixed in the world (orbit to watch the shading move),
+        # its intensity Il and the ambient Ia, and one material: ka, kd, ks and
+        # the shininess n.
         container = QWidget()
         layout = QVBoxLayout(container)
         layout.addWidget(QLabel("Rendering"))
@@ -354,8 +355,14 @@ class MainWindow(QMainWindow):
         self._render_mode_field.currentIndexChanged.connect(self._apply_render_mode)
         layout.addWidget(self._render_mode_field)
 
-        self._light_fields = [_compact_field(-10000, 10000, 0, value) for value in self.controller.light]
-        layout.addLayout(_labeled_row(("Light x", "y", "z"), self._light_fields))
+        light = self.controller.light
+        self._light_fields = [
+            *(_compact_field(-10000, 10000, 0, value) for value in light.position),
+            _compact_field(0, 10, 2, light.intensity, step=0.1),
+            _compact_field(0, 10, 2, light.ambient, step=0.1),
+        ]
+        layout.addLayout(_labeled_row(("Light x", "y", "z"), self._light_fields[:3]))
+        layout.addLayout(_labeled_row(("Il", "Ia"), self._light_fields[3:]))
         material = self.controller.material
         self._material_fields = [
             _compact_field(0, 1, 2, material.ambient, step=0.05),
@@ -375,7 +382,8 @@ class MainWindow(QMainWindow):
         self.viewport.update()
 
     def _apply_light(self) -> None:
-        self.controller.set_light(Point(*(field.value() for field in self._light_fields)))
+        x, y, z, intensity, ambient = (field.value() for field in self._light_fields)
+        self.controller.set_light(Light(Point(x, y, z), intensity, ambient))
         self.viewport.update()
 
     def _apply_material(self) -> None:

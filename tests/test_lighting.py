@@ -13,9 +13,9 @@ MATERIAL = Material(ambient=0.1, diffuse=0.5, specular=0.2, shininess=10)
 WHITE = (255, 255, 255)
 
 
-def _shade(color, normal, to_light, to_viewer):
+def _shade(color, normal, to_light, to_viewer, **intensities):
     rows = [np.array([vector], dtype=float) for vector in (normal, to_light, to_viewer)]
-    return tuple(int(channel) for channel in phong(color, *rows, MATERIAL)[0])
+    return tuple(int(channel) for channel in phong(color, *rows, MATERIAL, **intensities)[0])
 
 
 def test_a_surface_facing_the_light_and_the_viewer_gets_all_three_terms():
@@ -41,3 +41,10 @@ def test_the_highlight_peaks_where_the_viewer_sees_the_mirrored_light():
     along_normal = _shade(WHITE, (0, 0, 1), (1, 0, 1), (0, 0, 1))
     assert at_mirror == (167, 167, 167)
     assert along_normal == (117, 117, 117)
+
+
+def test_the_light_and_ambient_intensities_scale_their_terms():
+    # Il = 0.5 halves the diffuse term and the highlight, Ia = 2 doubles the
+    # ambient term: I = 2 * 0.1 + 0.5 * (0.5 + 0.2) = 0.55 -> 140 of 255.
+    lit = _shade(WHITE, (0, 0, 1), (0, 0, 1), (0, 0, 1), light_intensity=0.5, ambient_intensity=2)
+    assert lit == (140, 140, 140)

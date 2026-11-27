@@ -20,8 +20,7 @@ from enum import Enum
 import numpy as np
 
 from domain.framebuffer import Framebuffer, RasterVertex, Shader, flat
-from domain.geometry import Point
-from domain.lighting import Material, phong
+from domain.lighting import Light, Material, phong
 from domain.objects import Color
 
 from .render_pipeline import (
@@ -46,13 +45,12 @@ def rasterize(
     width: int,
     height: int,
     mode: RenderMode,
-    light: Point,
+    light: Light,
     material: Material,
 ) -> Framebuffer:
     """Draw the commands, in order, into a cleared width x height framebuffer.
 
-    `light` (a point light's world position) and `material` shade the mesh
-    faces in PHONG mode.
+    `light` and `material` shade the mesh faces in PHONG mode.
     """
     framebuffer = Framebuffer(width, height)
     framebuffer.clear()
@@ -76,7 +74,7 @@ def _fill_triangle(
     framebuffer: Framebuffer,
     triangle: DrawTriangle,
     mode: RenderMode,
-    light: Point,
+    light: Light,
     material: Material,
 ) -> None:
     """Fill a mesh triangle the way the render mode asks.
@@ -120,7 +118,7 @@ def _depth_tested(color: Color) -> Shader:
     return lambda varyings: (color, _true_values(varyings)[:, 0])
 
 
-def _lit(color: Color, light: Point, material: Material) -> Shader:
+def _lit(color: Color, light: Light, material: Material) -> Shader:
     """Phong-lit pixels behind the Z-buffer test.
 
     The varyings are 1/W, then depth, position, normal and direction to the
@@ -131,8 +129,11 @@ def _lit(color: Color, light: Point, material: Material) -> Shader:
         values = _true_values(varyings)
         depth, position = values[:, 0], values[:, 1:4]
         normal, to_viewer = values[:, 4:7], values[:, 7:10]
-        to_light = np.asarray(light.coords) - position
-        return phong(color, normal, to_light, to_viewer, material), depth
+        to_light = np.asarray(light.position.coords) - position
+        colors = phong(
+            color, normal, to_light, to_viewer, material, light.intensity, light.ambient
+        )
+        return colors, depth
 
     return shade
 

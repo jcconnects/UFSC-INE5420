@@ -26,7 +26,7 @@ from domain.clipping import LineClipper
 from domain.display_file import DisplayFile
 from domain.framebuffer import Framebuffer
 from domain.geometry import Point
-from domain.lighting import Material
+from domain.lighting import Light, Material
 from domain.objects import (
     BLACK,
     BezierSurface,
@@ -54,7 +54,7 @@ from .render_pipeline import DrawCommand, render
 WORLD_DIMENSION = 3
 # Trabalho 3.0: the point light starts above, left of and in front of the
 # default window, so the default view sees its models lit from one side.
-DEFAULT_LIGHT = Point(-150.0, 150.0, 300.0)
+DEFAULT_LIGHT = Light(Point(-150.0, 150.0, 300.0))
 
 
 class Controller:
@@ -153,9 +153,9 @@ class Controller:
         """Choose how the world reaches the screen: wireframe or a raster mode."""
         self.render_mode = mode
 
-    def set_light(self, position: Point) -> None:
-        """Move the point light (world coordinates)."""
-        self.light = position
+    def set_light(self, light: Light) -> None:
+        """Place the point light (world coordinates) and set the intensities."""
+        self.light = light
 
     def set_material(self, material: Material) -> None:
         """Set the Phong coefficients every mesh is lit with."""
