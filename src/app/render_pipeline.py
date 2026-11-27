@@ -9,6 +9,7 @@ trabalho *inserts a stage* rather than rewriting existing ones:
     + 1.7:       [ to_segments, view, PROJECT, normalize, clip, viewport ]
     + 1.8:       same stages; PROJECT is parallel or perspective
     + 1.9:       same stages; a surface decomposes into its mesh's segments
+    + 3.0:       [ ..., viewport, RASTER ] in the raster render modes
 
 Going from 2D to 3D was literally "insert the PROJECT stage" -- seam #2 of the
 2D->3D plan. In 1.7 the normalize stage became view (VRP/VPN/VUP) + PROJECT
@@ -24,6 +25,11 @@ changed.
 The output is a list of neutral draw commands (DrawPoint / DrawLine). The GUI
 executes those with drawPoint/drawLine only; it never learns the dimension of
 the world, so a projected 3D cube arrives as the same DrawLines as a 2D square.
+
+In 3.0 the raster stage (app.rasterizer) can execute the commands instead,
+into a framebuffer. Asked for faces, the pipeline then emits a mesh's faces as
+DrawTriangles -- not clipped, as the framebuffer's border clips each pixel --
+in place of its edges, carrying what the raster stage interpolates across them.
 """
 
 from __future__ import annotations
@@ -33,13 +39,15 @@ from dataclasses import dataclass, field
 from domain import clipping
 from domain.clipping import LineClipper
 from domain.display_file import DisplayFile
+from domain.geometry import Vector, dot
 from domain.normalization import (
     map_polygon_to_scn,
     map_segment_to_scn,
     map_to_scn,
+    map_to_scn_with_w,
     world_to_scn_matrix,
 )
-from domain.objects import BLACK, Color, GraphicObject, ObjectType
+from domain.objects import BLACK, Color, GraphicObject, Mesh, ObjectType
 from domain.projection import ParallelProjection, Projection
 from domain.viewport import ViewportTransform
 from domain.window import Window
@@ -78,7 +86,35 @@ class DrawPolygon:
     color: Color = BLACK
 
 
-DrawCommand = DrawPoint | DrawLine | DrawPolygon
+@dataclass(frozen=True)
+class TriangleVertex:
+    """A mesh vertex on its way to the raster stage (trabalho 3.0)."""
+
+    x: float  # pixels
+    y: float
+    # 1/W: 1 in parallel; in perspective it weights the interpolation of
+    # every value across the triangle, which is linear on screen only over W.
+    inv_w: float
+    # Distance in front of the viewer along the view direction: smaller is
+    # nearer. Measured from the COP in perspective, from the VRP in parallel.
+    depth: float
+    # For Phong shading, in world coordinates: where the vertex is, its unit
+    # normal and the direction toward the viewer -- the COP in perspective,
+    # the VPN for parallel projectors.
+    position: Vector
+    normal: Vector
+    to_viewer: Vector
+
+
+@dataclass(frozen=True)
+class DrawTriangle:
+    """A filled mesh triangle (trabalho 3.0), for the raster stage only."""
+
+    vertices: tuple[TriangleVertex, TriangleVertex, TriangleVertex]
+    color: Color = BLACK
+
+
+DrawCommand = DrawPoint | DrawLine | DrawPolygon | DrawTriangle
 
 
 def render(
@@ -87,8 +123,12 @@ def render(
     viewport: ViewportTransform,
     line_clipper: LineClipper = LineClipper.COHEN_SUTHERLAND,
     projection: Projection = ParallelProjection(),
+    faces: bool = False,
 ) -> list[DrawCommand]:
     """Run the pipeline and produce neutral draw commands.
+
+    `faces` (trabalho 3.0, for the raster stage) emits each mesh as the
+    DrawTriangles of its faces instead of the DrawLines of its edges.
 
     Stages, in order:
       1. to_segments  -- each object decomposes itself into world segments.
@@ -116,7 +156,9 @@ def render(
     scn = world_to_scn_matrix(window, projection)
     commands: list[DrawCommand] = []
     for obj in display_file:
-        if obj.type is ObjectType.POINT:
+        if faces and obj.type is ObjectType.MESH:
+            _mesh_triangles(obj, scn, window, projection, viewport, commands)
+        elif obj.type is ObjectType.POINT:
             _clip_point_object(obj, scn, viewport, commands)
         elif obj.type in (ObjectType.CURVE, ObjectType.BSPLINE):
             _clip_curve_object(obj, scn, viewport, commands)
@@ -195,3 +237,40 @@ def _clip_filled_polygon(
         return
     pixels = tuple(viewport.apply(vertex) for vertex in clipped)
     out.append(DrawPolygon(pixels, obj.color))
+
+
+def _mesh_triangles(
+    mesh: Mesh,
+    scn: Matrix,
+    window: Window,
+    projection: Projection,
+    viewport: ViewportTransform,
+    out: list[DrawCommand],
+) -> None:
+    """A mesh's faces as triangles for the raster stage (trabalho 3.0).
+
+    Each vertex is mapped once, shared by every triangle that uses it: to
+    pixels, with its 1/W, its depth and what Phong shading needs.
+    """
+    origin = projection.view_origin(window)
+    perspective = projection.center_of_projection(window) is not None
+    vertices: list[TriangleVertex | None] = []
+    for point, normal in zip(mesh.coordinates, mesh.vertex_normals()):
+        mapped = map_to_scn_with_w(scn, point)
+        if mapped is None:
+            vertices.append(None)
+            continue
+        scn_point, w = mapped
+        x, y = viewport.apply(scn_point)
+        to_origin = tuple(o - p for o, p in zip(origin, point))
+        to_viewer = to_origin if perspective else window.vpn
+        depth = dot(to_origin, window.vpn)
+        vertices.append(
+            TriangleVertex(x, y, 1.0 / w, depth, point.coords, normal, to_viewer)
+        )
+    for triangle in mesh.triangles():
+        corners = tuple(vertices[index] for index in triangle)
+        # shortcut: a triangle with a corner behind the COP is dropped whole, not
+        # cut at it; clip in homogeneous space if meshes up close must still draw.
+        if None not in corners:
+            out.append(DrawTriangle(corners, mesh.color))
