@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import math
 
-from .gaits import IDLE, RUN, WALK, Gait, leg_phases
+from .gaits import IDLE, JUMP, JUMP_START, RUN, WALK, Gait
 from .skeleton import HEEL, TOE, MatrixStack, build_biped, joint_frames, transform_point
 
 GRAVITY = 9.81  # m/s^2
 BLEND_TIME = 0.3  # seconds to cross-fade into a new gait
+JUMP_BLEND_TIME = 0.12  # into a jump the cross-fade is quick, so its crouch is not lost in it
 STRIDE_TIME = 0.6  # seconds for the steps to lengthen from in place to full, or shorten back
 TURN_RATE = 360.0  # degrees per second the robot turns toward where it is steered
 ANKLES = {"left": "left_ankle", "right": "right_ankle"}
@@ -49,14 +50,16 @@ class Animator:
         self._blend = 1.0  # cross-fade progress, 1 = fully in the current gait
         self._takeoff: tuple[float, float] | None = None  # (phase, height) where the body left the ground
         self._target_heading: float | None = None  # where steering points the robot
-        self._steered = gait  # the gait the controls ask for
+        self._steered = gait  # the gait the controls ask for; a jump hands back to it
+        self._jump_left = 0.0  # seconds until a jump under way has landed and stood up
+        self._blend_time = BLEND_TIME
         self._soles = self._soles_under_pelvis(self.pose)
         self.height = self._ground_height(self._soles)
 
-    def set_gait(self, gait: Gait) -> None:
+    def set_gait(self, gait: Gait, blend_time: float = BLEND_TIME) -> None:
         """Switch to another gait, cross-fading from the current pose."""
         if gait is not self.gait:
-            self.gait, self._from_pose, self._blend = gait, self.pose, 0.0
+            self.gait, self._from_pose, self._blend, self._blend_time = gait, self.pose, 0.0, blend_time
             if self._airborne():  # the landing pose changes: fly on from here toward it
                 self._takeoff = (self.phase, self.height)
 
@@ -69,7 +72,16 @@ class Animator:
         self._steered, self._stride_target = (RUN if run else WALK), 1.0
         if self.gait is IDLE:
             self.stride = 0.0  # set off from standing with steps in place, lengthening them
-        self.set_gait(self._steered)
+        if self.gait is not JUMP:  # a jump under way finishes first
+            self.set_gait(self._steered)
+
+    def jump(self) -> None:
+        """Jump on both feet, then carry on as steered. Only from the ground."""
+        if self.gait is JUMP or self._airborne() or self.gait.support_leg(self.phase) is None:
+            return
+        self.set_gait(JUMP, JUMP_BLEND_TIME)
+        self.phase = JUMP_START
+        self._jump_left = JUMP.period
 
     def turn(self, degrees: float) -> None:
         """Turn the heading, pivoting on the point of the feet on the ground; positive turns left."""
@@ -85,13 +97,13 @@ class Animator:
         if self._target_heading is not None:
             error = (self._target_heading - self.heading + 180.0) % 360.0 - 180.0  # the short way round
             self.turn(max(-TURN_RATE * dt, min(TURN_RATE * dt, error)))
-        if not all(leg < self.gait.duty_factor for leg in leg_phases(self.phase).values()):
+        if not all(leg < self.gait.duty_factor for leg in self.gait.leg_phases(self.phase).values()):
             # Only while at most one foot is down: two planted feet would have to disagree.
             step = dt / STRIDE_TIME
             self.stride = max(self.stride - step, min(self.stride + step, self._stride_target))
         last_phase = self.phase
         self.phase = (self.phase + dt / self.gait.period) % 1.0
-        self._blend = min(1.0, self._blend + dt / BLEND_TIME)
+        self._blend = min(1.0, self._blend + dt / self._blend_time)
         self.pose = self._pose_at(self.phase, self._blend)
         soles = self._soles_under_pelvis(self.pose)
         if self.gait.support_leg(self.phase) and not self._airborne():
@@ -111,7 +123,12 @@ class Animator:
         heading = math.radians(self.heading)
         self.x += step * math.sin(heading)
         self.z += step * math.cos(heading)
-        if self._steered is IDLE and self.stride == 0.0 and self.gait is not IDLE and not self._airborne():
+        if self.gait is JUMP:
+            self._jump_left -= dt
+            if self._jump_left <= 0.0:
+                self.stride = 0.0  # landed with the feet together
+                self.set_gait(self._steered)
+        elif self._steered is IDLE and self.stride == 0.0 and self.gait is not IDLE and not self._airborne():
             self.set_gait(IDLE)  # the steps have shortened to nothing: stand
 
     def place(self, stack) -> None:
@@ -135,16 +152,16 @@ class Animator:
         if self._takeoff is None:
             return False
         takeoff_phase, _ = self._takeoff
-        return (self.phase - takeoff_phase) % 1.0 < _landing(takeoff_phase) - takeoff_phase
+        return (self.phase - takeoff_phase) % 1.0 < self.gait.next_strike(takeoff_phase) - takeoff_phase
 
     def _flight_height(self) -> float:
         """Pelvis height on the ballistic arc from the take-off to the next foot strike."""
         assert self._takeoff is not None  # only called mid-flight
         takeoff_phase, takeoff_height = self._takeoff
-        landing = _landing(takeoff_phase)
+        landing = self.gait.next_strike(takeoff_phase)
         s = ((self.phase - takeoff_phase) % 1.0) / (landing - takeoff_phase)
         airtime = (landing - takeoff_phase) * self.gait.period
-        blend_at_landing = min(1.0, self._blend + (landing - self.phase) * self.gait.period / BLEND_TIME)
+        blend_at_landing = min(1.0, self._blend + (landing - self.phase) * self.gait.period / self._blend_time)
         touchdown = self._ground_height(self._soles_under_pelvis(self._pose_at(landing, blend_at_landing)))
         return takeoff_height + (touchdown - takeoff_height) * s + 0.5 * GRAVITY * airtime**2 * s * (1.0 - s)
 
@@ -165,7 +182,3 @@ def _lowest(soles: Soles) -> tuple[str, int]:
     """Which foot and which of its heel or toe sits lowest: the point on the ground."""
     return min(((side, corner) for side in soles for corner in range(len(SOLE))), key=lambda key: soles[key[0]][key[1]][1])
 
-
-def _landing(takeoff_phase: float) -> float:
-    """Phase of the first foot strike after a take-off: each foot strikes as its half-stride begins."""
-    return 0.5 if takeoff_phase < 0.5 else 1.0

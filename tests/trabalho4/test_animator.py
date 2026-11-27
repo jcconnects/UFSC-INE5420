@@ -6,7 +6,7 @@ import pytest
 from pytest import approx
 
 from trabalho4.hierarchy.animator import TURN_RATE, Animator
-from trabalho4.hierarchy.gaits import IDLE, RUN, WALK, leg_phases
+from trabalho4.hierarchy.gaits import IDLE, JUMP, RUN, WALK
 
 DT = 1 / 120
 
@@ -57,7 +57,7 @@ def test_each_gait_keeps_a_steady_pace(gait, slowest, fastest):
 
 def test_both_feet_are_down_while_the_walk_hands_the_body_over():
     for robot in _strided(WALK):
-        if all(leg_phase < WALK.duty_factor for leg_phase in leg_phases(robot.phase).values()):
+        if all(leg_phase < WALK.duty_factor for leg_phase in WALK.leg_phases(robot.phase).values()):
             soles = robot.sole_points()
             assert [_contact(soles[side])[1] for side in ("left", "right")] == approx([0.0, 0.0], abs=0.002)
 
@@ -222,6 +222,53 @@ def test_the_robot_turns_toward_its_heading_the_short_way_at_a_limited_rate():
     for _ in range(round(1.0 / DT)):
         robot.update(DT)
     assert robot.heading == approx(270.0)
+
+
+def test_a_jump_leaves_the_ground_on_both_feet_and_lands_back_standing():
+    robot = Animator()
+
+    robot.jump()
+    heights = []  # of the lowest point of the feet
+    for _ in range(round(1.5 / DT)):
+        robot.update(DT)
+        heights.append(min(point[1] for foot in robot.sole_points().values() for point in foot))
+
+    assert 0.4 < sum(height > 1e-6 for height in heights) * DT < 0.7  # seconds in the air
+    assert max(heights) > 0.25  # m
+    assert robot.gait is IDLE
+    assert heights[-1] == approx(0.0, abs=1e-9)
+
+
+def test_jumping_again_in_mid_air_does_nothing():
+    robot = Animator()
+    robot.jump()
+    for _ in range(round(0.6 / DT)):
+        robot.update(DT)
+    phase = robot.phase
+
+    robot.jump()
+
+    assert robot.gait is JUMP
+    assert robot.phase == phase
+
+
+def test_a_jump_lands_into_whatever_the_controls_ask_for_by_then():
+    robot = Animator()
+    robot.jump()
+    robot.steer(0.0)  # asked to walk while the jump is under way
+
+    assert robot.gait is JUMP
+    for _ in range(round(1.5 / DT)):
+        robot.update(DT)
+    assert robot.gait is WALK
+
+
+def test_a_jump_takes_off_and_lands_without_sliding_the_feet():
+    robot = Animator()
+
+    robot.jump()
+
+    assert _slide_on_the_ground(robot, 1.5) < 0.01  # m
 
 
 def _travel(robot, seconds):

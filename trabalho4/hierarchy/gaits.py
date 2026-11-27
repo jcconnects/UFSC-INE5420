@@ -1,9 +1,9 @@
 """Gaits: how each way of moving poses the joints over a stride.
 
 A stride is one full cycle of both legs; its phase runs from 0 to 1. The left
-foot strikes the ground at phase 0 and the right foot half a stride later, so
-both legs share one description, read half a stride apart. The arms swing with
-the opposite leg.
+foot strikes the ground at phase 0 and, in a walk or a run, the right foot half
+a stride later, so both legs share one description, read half a stride apart;
+in a jump both feet move together. The arms swing with the opposite leg.
 
 The legs are posed from where the feet must go rather than from angle tables.
 On the ground, a foot's pivot (the heel just after the strike, the toe as the
@@ -64,11 +64,6 @@ def _flat(value: float) -> Curve:
     return Curve(((0.0, value),))
 
 
-def leg_phases(phase: float) -> dict[str, float]:
-    """Each leg's own phase at a stride phase: the right foot strikes half a stride after the left."""
-    return {"left": phase % 1.0, "right": (phase + 0.5) % 1.0}
-
-
 @dataclass(frozen=True)
 class Gait:
     """One way of moving: its stride timing, foot paths and arm and trunk curves."""
@@ -85,6 +80,16 @@ class Gait:
     elbow: Curve
     waist: Curve  # trunk curves: over the stride phase (degrees)
     neck: Curve
+    leg_offset: float = 0.5  # how far the right leg's phase runs ahead of the left's (0: in step)
+
+    def leg_phases(self, phase: float) -> dict[str, float]:
+        """Each leg's own phase at a stride phase."""
+        return {"left": phase % 1.0, "right": (phase + self.leg_offset) % 1.0}
+
+    def next_strike(self, phase: float) -> float:
+        """Stride phase of the first foot strike after `phase`, past 1 if it comes in the next stride."""
+        strikes = (0.0, (1.0 - self.leg_offset) % 1.0)  # where each leg's own phase returns to 0
+        return min(strike if strike > phase else strike + 1.0 for strike in strikes)
 
     def pose(self, phase: float, stride: float = 1.0) -> dict[str, float]:
         """Every joint's angle (degrees) at a stride phase.
@@ -93,7 +98,7 @@ class Gait:
         0 steps in place. Hip/shoulder/elbow > 0 swing forward, knee > 0 folds
         back, ankle > 0 lifts the toes, waist > 0 leans forward.
         """
-        legs = leg_phases(phase)
+        legs = self.leg_phases(phase)
         pose = {"waist": self.waist(phase), "neck": self.neck(phase)}
         for side, other_side in (("left", "right"), ("right", "left")):
             hip, knee = _leg_angles(*self._ankle(legs[side], phase, stride))
@@ -109,7 +114,7 @@ class Gait:
 
         None while both feet are in the air (a run's flight phases).
         """
-        legs = leg_phases(phase)
+        legs = self.leg_phases(phase)
         down = [side for side, leg_phase in legs.items() if leg_phase < self.duty_factor]
         return min(down, key=lambda side: legs[side], default=None)
 
@@ -206,3 +211,28 @@ IDLE = Gait(
     waist=_flat(0.0),
     neck=_flat(0.0),
 )
+
+# A standing two-foot jump, as a loop that starts at the landing: absorb the
+# landing, stand, crouch with the arms back, push off onto the toes swinging the
+# arms up, fly with the knees tucked, land. A jump plays it once, from standing
+# (JUMP_START) to standing again.
+JUMP = Gait(
+    name="jump",
+    period=1.1,
+    duty_factor=0.5,
+    reach=0.0,
+    stance_length=0.0,
+    # The ready stance keeps the knees a little bent: a straight leg sits on the
+    # edge of the IK's reach, where the knee angle jumps at the slightest change.
+    hip_height=Curve((
+        (0.0, 0.93), (0.06, 0.84), (0.13, 0.945), (0.16, 0.945), (0.2, 0.945), (0.23, 0.945), (0.36, 0.74), (0.5, 1.0),
+    )),
+    lift=0.28,
+    foot_pitch=Curve(((0.0, 0.0), (0.16, 0.0), (0.2, 0.0), (0.36, 0.0), (0.5, -30.0), (0.65, -35.0), (0.88, -10.0))),
+    shoulder=Curve(((0.0, 20.0), (0.16, 5.0), (0.2, 5.0), (0.33, -35.0), (0.52, 60.0), (0.7, 55.0), (0.9, 35.0))),
+    elbow=Curve(((0.0, 25.0), (0.36, 15.0), (0.5, 35.0), (0.8, 40.0))),
+    waist=Curve(((0.0, 10.0), (0.06, 20.0), (0.16, 0.0), (0.2, 0.0), (0.36, 30.0), (0.5, 5.0), (0.75, 0.0))),
+    neck=Curve(((0.0, -5.0), (0.06, -10.0), (0.16, 0.0), (0.2, 0.0), (0.36, -20.0), (0.5, 0.0))),
+    leg_offset=0.0,
+)
+JUMP_START = 0.18  # the standing moment of the jump's loop, where a jump begins and ends

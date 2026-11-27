@@ -1,9 +1,9 @@
-"""Gaits (trabalho 4.0): joint-angle curves of walking, running and standing."""
+"""Gaits (trabalho 4.0): joint-angle curves of walking, running, standing and jumping."""
 
 import pytest
 from pytest import approx
 
-from trabalho4.hierarchy.gaits import IDLE, RUN, WALK, Curve
+from trabalho4.hierarchy.gaits import IDLE, JUMP, JUMP_START, RUN, WALK, Curve
 
 LIMB_JOINTS = ("hip", "knee", "ankle", "shoulder", "elbow")
 PHASES = [i / 40 for i in range(40)]
@@ -20,7 +20,7 @@ def test_a_curve_passes_through_its_keys_on_both_sides_of_the_loop():
     assert [curve(0.0), curve(0.3), curve(0.7), curve(1.0), curve(-0.3)] == approx([10.0, -5.0, 40.0, 10.0, 40.0])
 
 
-@pytest.mark.parametrize("gait", [WALK, RUN], ids=lambda gait: gait.name)
+@pytest.mark.parametrize("gait", [WALK, RUN, JUMP], ids=lambda gait: gait.name)
 def test_the_stride_loops_without_a_jump(gait):
     step = 0.001
     previous = gait.pose(0.0)
@@ -86,3 +86,24 @@ def test_the_right_side_repeats_the_left_half_a_stride_later(gait):
         now, half_stride_later = gait.pose(phase), gait.pose(phase + 0.5)
         for joint in LIMB_JOINTS:
             assert half_stride_later[f"right_{joint}"] == approx(now[f"left_{joint}"])
+
+
+def test_a_jump_moves_both_legs_and_both_arms_together():
+    for phase in PHASES:
+        pose = JUMP.pose(phase)
+        for joint in LIMB_JOINTS:
+            assert pose[f"right_{joint}"] == approx(pose[f"left_{joint}"])
+
+
+def test_a_jump_starts_standing_crouches_and_leaps():
+    stand = JUMP.pose(JUMP_START)
+    assert stand["left_knee"] < 25  # upright, not mid-crouch
+    assert stand["left_hip"] - stand["left_knee"] + stand["left_ankle"] == approx(0.0)  # feet flat
+    assert max(_sweep(JUMP, "left_knee")) > 80  # a deep crouch before the leap
+    assert any(JUMP.support_leg(phase) is None for phase in PHASES)  # both feet off the ground
+
+
+def test_after_a_take_off_the_next_strike_is_the_other_foot_or_both_feet_again():
+    assert RUN.next_strike(RUN.duty_factor) == approx(0.5)  # the right foot lands
+    assert RUN.next_strike(0.5 + RUN.duty_factor) == approx(1.0)  # then the left
+    assert JUMP.next_strike(JUMP.duty_factor) == approx(1.0)  # both land together, a whole cycle on
