@@ -15,7 +15,7 @@ controlado pelo teclado. Como rodar e roteiro da demonstração: [`docs/executar
 ```
 trabalho4/
   hierarchy/
-    skeleton.py   árvore de juntas, a caminhada push/pop e uma pilha de matrizes em Python puro
+    skeleton.py   árvore de juntas, medidas da perna, o percurso push/pop e uma pilha de matrizes em Python puro
     gaits.py      marchas: tempo da passada, trajetória dos pés + cinemática inversa, curvas
     animator.py   estado no mundo: fase, pose, transição, posição/rumo, pés ancorados, voo
   gl_view.py      QOpenGLWidget: câmera, chão, luz, sombra, desenho do robô
@@ -49,7 +49,7 @@ Membros esquerdos são desenhados em laranja e os direitos em azul, para a antif
 
 ### A pilha de matrizes
 
-`skeleton.walk(junta, pose, pilha, visita)` percorre a árvore em profundidade como no OpenGL: `push`,
+`skeleton.traverse(junta, pose, pilha, visita)` percorre a árvore em profundidade como no OpenGL: `push`,
 translada até a junta, gira pelo ângulo da pose, visita (desenha), desce nos filhos, `pop`. O movimento
 de uma junta carrega os filhos e nunca vaza para os irmãos. A mesma função roda contra duas pilhas:
 
@@ -99,14 +99,48 @@ acelerar e frear a cada passo (0,4–2,6 m/s).
 de 1 para 0.
 
 Ângulos resultantes (graus), na faixa das curvas de marcha humana: andar — quadril −8…40, joelho 6…70,
-tornozelo 2…23; correr — quadril −16…65, joelho 25…108.
+tornozelo 2…23; correr — quadril −16…65, joelho 25…108. As curvas da perna esquerda ao longo da passada
+(o pé esquerdo toca o chão na fase 0; a perna direita repete tudo meia passada depois, e o braço esquerdo
+acompanha a perna direita):
+
+**Andar**
+
+| Fase | Quadril | Joelho | Tornozelo | Ombro | Cotovelo | Apoio |
+|---|---|---|---|---|---|---|
+| 0.0 | 25 | 19 | 2 | −14 | 12 | esq. |
+| 0.1 | 23 | 28 | 6 | −11 | 13 | esq. |
+| 0.2 | 14 | 25 | 11 | −3 | 17 | esq. |
+| 0.3 | 2 | 16 | 15 | 5 | 20 | esq. |
+| 0.4 | −6 | 12 | 17 | 13 | 24 | esq. |
+| 0.5 | −3 | 33 | 21 | 16 | 25 | dir. (esq. ainda no chão) |
+| 0.6 | −8 | 35 | 14 | 13 | 24 | dir. |
+| 0.7 | 5 | 56 | 21 | 5 | 20 | dir. |
+| 0.8 | 30 | 70 | 20 | −3 | 17 | dir. |
+| 0.9 | 39 | 52 | 13 | −11 | 13 | dir. |
+
+**Correr**
+
+| Fase | Quadril | Joelho | Tornozelo | Ombro | Cotovelo | Apoio |
+|---|---|---|---|---|---|---|
+| 0.0 | 31 | 25 | −1 | −28 | 72 | esq. |
+| 0.1 | 27 | 47 | 20 | −21 | 75 | esq. |
+| 0.2 | 10 | 45 | 35 | −5 | 82 | esq. |
+| 0.3 | −1 | 48 | 21 | 15 | 90 | esq. |
+| 0.4 | −15 | 43 | 7 | 31 | 97 | no ar |
+| 0.5 | −7 | 67 | 14 | 38 | 100 | dir. |
+| 0.6 | 18 | 97 | 13 | 31 | 97 | dir. |
+| 0.7 | 50 | 108 | 12 | 15 | 90 | dir. |
+| 0.8 | 65 | 89 | 9 | −5 | 82 | dir. |
+| 0.9 | 55 | 56 | 5 | −21 | 75 | no ar |
 
 ## O animador
 
 A cada quadro (`update(dt)`): avança a fase, calcula a pose da marcha e posiciona o corpo pelos pés.
 
-- **Pé ancorado.** O corpo avança exatamente o quanto o ponto de contato do pé de apoio (o mais baixo
-  dele) deslizou para trás sob a pelve — medido com a `MatrixStack`. Logo, o pé no chão não patina.
+- **Pé ancorado.** O ponto dos pés que está no chão — numa marcha estável, o calcanhar ou a ponta do pé
+  de apoio — fica parado: o corpo avança exatamente o quanto esse ponto deslizou para trás sob a pelve,
+  medido com a `MatrixStack`. Logo, o pé no chão não patina, nem durante uma troca de marcha, quando o pé
+  no chão pode ser o outro.
 - **Chão.** A altura da pelve põe o ponto mais baixo dos pés em y = 0.
 - **Voo (correr).** Sem pé no chão, o corpo segue na velocidade da decolagem num arco balístico
   (gravidade 9,81 m/s²) que liga a altura da decolagem à do próximo toque, pousando o pé exatamente no
@@ -114,7 +148,8 @@ A cada quadro (`update(dt)`): avança a fase, calcula a pose da marcha e posicio
 - **Transição.** Trocar de marcha faz um cross-fade de 0,3 s (smoothstep) da pose atual para a nova; a fase
   é compartilhada, então as pernas continuam onde estavam. Se a troca acontece no ar, o voo termina antes
   do pouso na nova marcha.
-- **Rumo.** As setas giram o rumo em torno de y; o deslocamento segue o rumo.
+- **Rumo.** As setas giram o rumo em torno de y, pivotando o corpo sobre o ponto do pé que está no chão;
+  o deslocamento segue o rumo.
 
 ## Desenho (OpenGL)
 
@@ -137,12 +172,16 @@ Três seams, combinadas antes de escrever os testes:
    da tabela do professor; andar sempre com um pé no chão, correr com voo; parado numa pose só.
 3. **Animador**: pé de apoio sem deslizar e no chão (andar e correr); ritmo constante; os dois pés no
    chão na troca de apoio da caminhada; fase aérea sem afundar no chão ao pousar; transições sem saltos
-   (um salto tem o mesmo tamanho em qualquer taxa de quadros); virar; parar.
+   (um salto tem o mesmo tamanho em qualquer taxa de quadros) e sem o pé no chão deslizar; virar
+   pivotando no pé apoiado; parar.
 
 A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 
 ## Limitações conhecidas
 
-- Virar gira o corpo no lugar: durante a curva o pé de apoio escorrega um pouco em volta da pelve.
-- Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé: o pé pode deslizar um
-  pouco até a nova marcha assumir.
+- Virar é em passos de 5° por tecla (segurar a tecla repete): o corpo gira sobre o pé apoiado, sem uma
+  curva suave como a de um andar em arco.
+- Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé. O robô se apoia no pé
+  que estiver no chão, que pode não ser o pé de apoio da nova marcha: esse fica no ar (até ~8 cm no meio
+  da troca) e só pousa quando a mistura termina. O pé que começa a se erguer ainda raspa no chão até
+  ~1 cm.

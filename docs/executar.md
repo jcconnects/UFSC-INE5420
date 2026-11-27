@@ -195,8 +195,10 @@ Roteiro rápido:
 3. **2** (correr, ~3,2 m/s): tronco inclinado, braços dobrados, joelho do balanço até ~110°. Na sombra
    aparece a **fase aérea**: duas vezes por passada os dois pés saem do chão.
 4. Troque **1** ↔ **2** ↔ **0** a qualquer instante: a pose passa de uma marcha à outra suavemente
-   (0,3 s) e, se o robô estiver no ar, ele completa o voo e pousa já na nova marcha.
-5. **←** / **→**: o robô muda de rumo; arraste para ver de frente, de lado ou de cima.
+   (0,3 s), sem o pé no chão escorregar, e, se o robô estiver no ar, ele completa o voo e pousa já na
+   nova marcha.
+5. **←** / **→**: o robô muda de rumo girando sobre o pé apoiado; arraste para ver de frente, de lado ou de
+   cima.
 
 O desenho do modelo (hierarquia, marchas, cinemática inversa das pernas, ancoragem dos pés):
 [`docs/design/trabalho-4.0-modelo-hierarquico.md`](design/trabalho-4.0-modelo-hierarquico.md).
@@ -214,7 +216,7 @@ borda (PyQt) e não é coberta por testes automatizados.
 Os testes do Trabalho 4.0 (`tests/trabalho4/`) cobrem o núcleo do robô, também sem OpenGL: a hierarquia
 (composição das matrizes, isolamento push/pop), as marchas (antifase, laço sem saltos, braços contra as
 pernas, duty factors) e o animador (pé de apoio sem deslizar e no chão, ritmo constante, fase aérea,
-transições sem saltos, virar, parar).
+transições sem saltos nem pé deslizando, virar sobre o pé apoiado, parar).
 
 ## Notas de ambiente
 
