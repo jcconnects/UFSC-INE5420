@@ -1,14 +1,16 @@
-"""Trabalho 4.0: a biped robot walking and running, as a hierarchical model.
+"""Trabalho 4.0: a biped robot walking, running and jumping, as a hierarchical model.
 
 Run from the repository root:
 
     uv run python -m trabalho4.main
 
-Keys: 1 walk, 2 run, 0 stop, Left/Right turn. Drag to orbit the camera, wheel to zoom.
+Hold W/A/S/D or the arrows to walk that way on the screen (hold Shift to run);
+let go to stop. Space jumps. Drag to orbit the camera, wheel to zoom.
 """
 
 from __future__ import annotations
 
+import math
 import sys
 
 from PyQt6.QtCore import QElapsedTimer, Qt, QTimer
@@ -17,12 +19,16 @@ from PyQt6.QtWidgets import QApplication, QMainWindow
 
 from .gl_view import RobotView
 from .hierarchy.animator import Animator
-from .hierarchy.gaits import IDLE, RUN, WALK
 
-GAIT_KEYS = {Qt.Key.Key_1: WALK, Qt.Key.Key_2: RUN, Qt.Key.Key_0: IDLE}
-TURN_STEP = 5.0  # degrees per key press; holding the key repeats it
+# Direction keys, as (forward, right) on the screen: forward runs into it.
+MOVE_KEYS = {
+    Qt.Key.Key_W: (1, 0), Qt.Key.Key_Up: (1, 0),
+    Qt.Key.Key_S: (-1, 0), Qt.Key.Key_Down: (-1, 0),
+    Qt.Key.Key_A: (0, -1), Qt.Key.Key_Left: (0, -1),
+    Qt.Key.Key_D: (0, 1), Qt.Key.Key_Right: (0, 1),
+}
 MAX_FRAME_TIME = 0.05  # seconds; a stalled frame must not fling the robot forward
-HELP = "[1] walk  [2] run  [0] stop  [Left/Right] turn  [drag] orbit  [wheel] zoom"
+HELP = "[W A S D / arrows] walk  [+Shift] run  [Space] jump  [drag] orbit  [wheel] zoom"
 
 
 class MainWindow(QMainWindow):
@@ -35,6 +41,7 @@ class MainWindow(QMainWindow):
         self.view = RobotView(self.animator)
         self.setCentralWidget(self.view)
         self.resize(1100, 750)
+        self._held: set[int] = set()  # keys down right now
         self._clock = QElapsedTimer()
         self._clock.start()
         self._timer = QTimer(self)
@@ -42,20 +49,34 @@ class MainWindow(QMainWindow):
         self._timer.start(16)  # ~60 fps
 
     def _tick(self) -> None:
+        if not self.isActiveWindow():
+            self._held.clear()  # keys let go while the window was away never report it
+        self._steer()
         self.animator.update(min(self._clock.restart() / 1000.0, MAX_FRAME_TIME))
         self.view.update()
         self.statusBar().showMessage(f"{self.animator.gait.name}  {self.animator.speed:4.1f} m/s     {HELP}")
 
+    def _steer(self) -> None:
+        """Point the robot where the held direction keys say, relative to the camera; none held stops it."""
+        forward = sum(MOVE_KEYS[key][0] for key in self._held if key in MOVE_KEYS)
+        right = sum(MOVE_KEYS[key][1] for key in self._held if key in MOVE_KEYS)
+        if forward == 0 and right == 0:
+            self.animator.steer(None)
+            return
+        # The camera looks along heading yaw + 180; screen-right is a quarter turn clockwise of that.
+        heading = self.view.yaw + 180.0 - math.degrees(math.atan2(right, forward))
+        self.animator.steer(heading % 360.0, run=Qt.Key.Key_Shift in self._held)
+
     def keyPressEvent(self, event) -> None:
-        key = event.key()
-        if key in GAIT_KEYS:
-            self.animator.set_gait(GAIT_KEYS[key])
-        elif key == Qt.Key.Key_Left:
-            self.animator.turn(TURN_STEP)
-        elif key == Qt.Key.Key_Right:
-            self.animator.turn(-TURN_STEP)
-        else:
-            super().keyPressEvent(event)
+        if event.isAutoRepeat():
+            return
+        if event.key() == Qt.Key.Key_Space:
+            self.animator.jump()
+        self._held.add(event.key())
+
+    def keyReleaseEvent(self, event) -> None:
+        if not event.isAutoRepeat():
+            self._held.discard(event.key())
 
 
 def main() -> None:
