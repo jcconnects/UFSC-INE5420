@@ -159,7 +159,8 @@ Malhas (*mesh*) são os objetos `.obj` feitos de faces (`f`), como os exportados
 *Wireframe* elas aparecem como antes (as arestas); nos modos *raster*, preenchidas. Só as faces das malhas
 passam pelo Z-buffer e pelo Phong: pontos, retas, curvas, superfícies (que são desenhadas como retas) e
 polígonos preenchidos entram no framebuffer na ordem do display file, sem profundidade nem iluminação. A luz
-não se atenua com a distância (`fatt = 1`).
+não se atenua com a distância (`fatt = 1`). Numa cena pesada (quadro raster acima de 0,2 s, como o toro em
+Phong), o arrasto do mouse mostra o wireframe e a imagem raster volta ao soltar o botão.
 
 Roteiro rápido:
 

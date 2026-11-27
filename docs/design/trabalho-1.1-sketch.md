@@ -376,7 +376,8 @@ Passar de 2D a 3D = inserir um item na lista + trocar o tipo de coordenada. Nada
 > `samples/3d/sphere.obj`, `torus.obj` e `zbuffer_scene.obj` (uma bola atravessando um bloco cujas faces têm
 > vértices próprios — arestas vivas no Phong), com faces orientadas para fora. **Desempenho:** ~30–100 ms por
 > quadro para ~500 triângulos e ~0,3 s para mil a quatro mil no Phong (o custo fixo de cada chamada numpy por
-> trapézio domina) — o patamar da superfície B-Spline 20×20 do 1.10.
+> trapézio domina) — o patamar da superfície B-Spline 20×20 do 1.10. Por isso, se o último quadro raster
+> passou de 0,2 s, o `ViewportWidget` desenha o wireframe enquanto o mouse arrasta e volta ao raster ao soltar.
 
 ## 4. Módulos do domínio
 
