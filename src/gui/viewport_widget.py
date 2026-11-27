@@ -17,6 +17,10 @@ The current VRP/VPN is printed in the top margin as the view moves, and the
 projection in use (trabalho 1.8: the COP and field of view of a perspective)
 in the bottom margin.
 
+Raster modes (trabalho 3.0): the controller draws every pixel itself, into its
+framebuffer, and the widget only shows that image over the subcanvas -- no Qt
+drawing primitive touches the scene.
+
 Subcanvas: the drawable widget is larger than the *subcanvas* -- the red-bordered
 inner rectangle the normalized window maps into. Geometry outside the window
 still paints into the margin between the subcanvas and the widget edge, so once
@@ -28,10 +32,11 @@ domain's ViewportTransform.
 from __future__ import annotations
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
+from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import QWidget
 
 from app.controller import Controller
+from app.rasterizer import RenderMode
 from app.render_pipeline import DrawLine, DrawPoint, DrawPolygon
 from domain.objects import Color
 from domain.window import WindowAxis
@@ -63,6 +68,25 @@ class ViewportWidget(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         painter = QPainter(self)
         painter.fillRect(self.rect(), _CANVAS_COLOR)
+        if self.controller.render_mode is RenderMode.WIREFRAME:
+            self._draw_commands(painter)
+        else:
+            self._draw_frame(painter)
+        self._draw_subcanvas(painter)
+
+    def _draw_frame(self, painter: QPainter) -> None:
+        frame = self.controller.render_frame(self.width(), self.height(), SUBCANVAS_MARGIN)
+        x0, y0, _, _ = self.controller.subcanvas_rect(
+            self.width(), self.height(), SUBCANVAS_MARGIN
+        )
+        # QImage only wraps the bytes, so they must outlive the drawImage call.
+        pixels = frame.color.tobytes()
+        image = QImage(
+            pixels, frame.width, frame.height, 3 * frame.width, QImage.Format.Format_RGB888
+        )
+        painter.drawImage(QPointF(x0, y0), image)
+
+    def _draw_commands(self, painter: QPainter) -> None:
         commands = self.controller.render(self.width(), self.height(), SUBCANVAS_MARGIN)
         for command in commands:
             color = QColor(*command.color)
@@ -80,7 +104,6 @@ class ViewportWidget(QWidget):
             elif isinstance(command, DrawLine):
                 painter.setPen(QPen(color))
                 painter.drawLine(int(command.x1), int(command.y1), int(command.x2), int(command.y2))
-        self._draw_subcanvas(painter)
 
     def _draw_subcanvas(self, painter: QPainter) -> None:
         x0, y0, x1, y1 = self.controller.subcanvas_rect(
