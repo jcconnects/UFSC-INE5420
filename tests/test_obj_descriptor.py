@@ -9,6 +9,7 @@ from domain.objects import (
     BSplineSurface,
     Curve2D,
     Line,
+    Mesh,
     Object3D,
     ObjectType,
     Point2D,
@@ -147,9 +148,10 @@ def test_object3d_roundtrip_keeps_type_and_segments():
     assert restored[1].segments == cube.segments
 
 
-def test_faces_load_as_an_object3d_with_shared_edges_once():
-    # A Blender-style cube: 8 vertices, 6 quad faces with v/vt/vn tokens. The 24
-    # face edges are 12 distinct edges, each shared by two faces.
+def test_faces_load_as_a_mesh_drawn_with_shared_edges_once():
+    # A Blender-style cube: 8 vertices, 6 quad faces with v/vt/vn tokens. Since
+    # trabalho 3.0 it keeps its faces (to fill them); its 24 face edges are
+    # still 12 distinct edges in wireframe, each shared by two faces.
     text = """o Cube
 v 1 1 -1
 v 1 -1 -1
@@ -171,10 +173,12 @@ f 6/11/6 5/10/6 1/1/6 2/13/6
     restored = from_obj(text)
     assert len(restored) == 1
     cube = restored[0]
-    assert cube.type is ObjectType.OBJECT3D
+    assert cube.type is ObjectType.MESH
     assert cube.name == "Cube"
-    assert len(cube.segments) == 12
-    assert len(cube.vertices()) == 8
+    assert len(cube.coordinates) == 8
+    assert cube.faces[0] == (0, 4, 6, 2)
+    assert len(cube.faces) == 6
+    assert len(cube.to_segments()) == 12
 
 
 def test_several_polylines_under_one_name_are_one_object3d():
@@ -193,7 +197,32 @@ def test_elements_before_any_name_form_one_unnamed_object():
     text = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
     restored = from_obj(text)
     assert [o.name for o in restored] == ["object_1"]
-    assert len(restored[0].segments) == 3  # the triangle's closed loop
+    assert len(restored[0].to_segments()) == 3  # the triangle's closed loop
+
+
+def test_a_mesh_roundtrip_keeps_its_faces():
+    # After another object, so the face indices must follow the global numbering.
+    square = Mesh("tile", [Point(0, 0, 0), Point(1, 0, 0), Point(1, 1, 0), Point(0, 1, 0)], [(0, 1, 2, 3)])
+    text = to_obj([Point2D("dot", Point(9, 9, 9)), square])
+    assert "f 2 3 4 5" in text.splitlines()
+    restored = from_obj(text)[1]
+    assert restored.type is ObjectType.MESH
+    assert restored.coordinates == square.coordinates
+    assert restored.faces == square.faces
+
+
+def test_a_mesh_keeps_only_the_vertices_its_faces_use():
+    text = "v 9 9 9\no tri\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 2 3 4\n"
+    [triangle] = from_obj(text)
+    assert triangle.coordinates == [Point(0, 0, 0), Point(1, 0, 0), Point(0, 1, 0)]
+    assert triangle.faces == [(0, 1, 2)]
+
+
+def test_faces_mixed_with_polylines_stay_a_wireframe_model():
+    text = "o kite\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 5\nf 1 2 3\nl 1 4\n"
+    [kite] = from_obj(text)
+    assert kite.type is ObjectType.OBJECT3D
+    assert len(kite.segments) == 4
 
 
 def test_object3d_needs_segments_of_3d_points():

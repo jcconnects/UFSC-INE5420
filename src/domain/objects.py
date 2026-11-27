@@ -2,7 +2,7 @@
 
 The hierarchy the spec implies: Point / Line / Wireframe. It only grows in
 later trabalhos (Curve2D in 1.5, BSpline in 1.6, Object3D in 1.7, BezierSurface
-in 1.9, BSplineSurface in 1.10).
+in 1.9, BSplineSurface in 1.10, Mesh in 3.0).
 
 Every object implements `to_segments()`, which decomposes it into line
 segments. This is the guarantee that keeps the renderer trivial forever: the
@@ -20,7 +20,7 @@ from abc import ABC, abstractmethod
 from enum import Enum
 
 from . import bspline, bspline_surface, curves, surfaces
-from .geometry import Point, centroid
+from .geometry import Point, Vector, centroid, cross, normalized
 from .surfaces import Patch
 
 
@@ -33,6 +33,7 @@ class ObjectType(Enum):
     OBJECT3D = "object3d"
     SURFACE = "surface"
     BSPLINE_SURFACE = "bspline_surface"
+    MESH = "mesh"
 
 
 Segment = tuple[Point, Point]
@@ -417,6 +418,79 @@ class BSplineSurface(GraphicObject):
             for curve in bspline_surface.patch_curves(patch, self.STEPS_PER_PATCH):
                 segments.extend(zip(curve, curve[1:]))
         return segments
+
+
+class Mesh(GraphicObject):
+    """A polygon mesh (trabalho 3.0): vertices and the faces between them.
+
+    What a modelling tool exports as .obj faces (`f`). `coordinates` holds each
+    vertex once, so the inherited `transform` moves them all with one matrix;
+    `faces` lists each face's vertex indices, counter-clockwise seen from
+    outside (the .obj convention), so a face's normal points out by the
+    right-hand rule.
+
+    In wireframe a mesh draws (and clips) through `to_segments()` like every
+    other object: its edges, each shared edge once -- the Object3D that .obj
+    faces loaded as until trabalho 1.10. The raster stage fills it instead, as
+    `triangles()` shaded with `vertex_normals()`.
+    """
+
+    def __init__(
+        self, name: str, vertices: list[Point], faces: list[tuple[int, ...]], color: Color = BLACK
+    ) -> None:
+        if not faces:
+            raise ValueError("a mesh needs at least one face")
+        if any(len(face) < 3 for face in faces):
+            raise ValueError("each face of a mesh needs at least 3 vertices")
+        if any(not 0 <= index < len(vertices) for face in faces for index in face):
+            raise ValueError("a face refers to a vertex the mesh does not have")
+        if any(vertex.dimension != 3 for vertex in vertices):
+            raise ValueError("a mesh needs 3D points (x, y, z)")
+        super().__init__(name, vertices, color)
+        self.faces = [tuple(face) for face in faces]
+
+    @property
+    def type(self) -> ObjectType:
+        return ObjectType.MESH
+
+    def to_segments(self) -> list[Segment]:
+        """The faces' edges; an edge two faces share is drawn once."""
+        edges: dict[frozenset[int], Segment] = {}
+        for face in self.faces:
+            for a, b in zip(face, face[1:] + face[:1]):
+                edges.setdefault(frozenset((a, b)), (self.coordinates[a], self.coordinates[b]))
+        return list(edges.values())
+
+    def triangles(self) -> list[tuple[int, int, int]]:
+        """Each face fanned into triangles from its first vertex (faces are convex)."""
+        return [
+            (face[0], face[i], face[i + 1]) for face in self.faces for i in range(1, len(face) - 1)
+        ]
+
+    def vertex_normals(self) -> list[Vector]:
+        """The unit normal at each vertex: its faces' normals, weighted by area.
+
+        Phong shading interpolates these across each face. Summing each face's
+        area normal (its normal scaled by twice its area) weighs a big face more
+        than a sliver. A vertex no face uses gets the zero vector.
+        """
+        sums: list[Vector] = [(0.0, 0.0, 0.0)] * len(self.coordinates)
+        for face in self.faces:
+            area_normal = _area_normal([self.coordinates[index] for index in face])
+            for index in face:
+                sums[index] = tuple(s + n for s, n in zip(sums[index], area_normal))
+        return [normalized(total) if any(total) else total for total in sums]
+
+
+def _area_normal(polygon: list[Point]) -> Vector:
+    """A planar polygon's normal scaled to twice its area: its fan's cross products summed."""
+    origin = polygon[0].coords
+    total: Vector = (0.0, 0.0, 0.0)
+    for p, q in zip(polygon[1:], polygon[2:]):
+        to_p = tuple(a - o for a, o in zip(p.coords, origin))
+        to_q = tuple(a - o for a, o in zip(q.coords, origin))
+        total = tuple(t + c for t, c in zip(total, cross(to_p, to_q)))
+    return total
 
 
 def _distinct(points: list[Point]) -> list[Point]:
