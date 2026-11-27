@@ -265,6 +265,7 @@ class Controller:
 
         The subcanvas is where the clipped window lands, so the framebuffer is
         just that square: the GUI shows it at the subcanvas' top-left corner.
+        Meshes are filled in the raster modes and drawn as edges in wireframe.
         """
         x0, _, x1, _ = self.subcanvas_rect(viewport_width, viewport_height, margin)
         size = int(x1 - x0)
@@ -274,7 +275,7 @@ class Controller:
             ViewportTransform(size, size),
             self.line_clipper,
             self.projection,
-            faces=True,
+            mesh_faces=self.render_mode is not RenderMode.WIREFRAME,
         )
         return rasterize(commands, size, size, self.render_mode, self.light, self.material)
 

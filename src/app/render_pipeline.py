@@ -123,11 +123,11 @@ def render(
     viewport: ViewportTransform,
     line_clipper: LineClipper = LineClipper.COHEN_SUTHERLAND,
     projection: Projection = ParallelProjection(),
-    faces: bool = False,
+    mesh_faces: bool = False,
 ) -> list[DrawCommand]:
     """Run the pipeline and produce neutral draw commands.
 
-    `faces` (trabalho 3.0, for the raster stage) emits each mesh as the
+    `mesh_faces` (trabalho 3.0, for the raster stage) emits each mesh as the
     DrawTriangles of its faces instead of the DrawLines of its edges.
 
     Stages, in order:
@@ -151,12 +151,14 @@ def render(
     applied only to what the clip left behind -- the spec's requirement. 3D
     objects need no branch of their own: an Object3D is just segments, so it
     takes the line-clipping path like a wireframe, and so does the mesh of a
-    surface (trabalho 1.9).
+    surface (trabalho 1.9) and, by default, a Mesh (trabalho 3.0). The one
+    exception is a Mesh asked for with `mesh_faces`: its faces skip the 2D clip,
+    as the raster stage clips them pixel by pixel at the framebuffer's border.
     """
     scn = world_to_scn_matrix(window, projection)
     commands: list[DrawCommand] = []
     for obj in display_file:
-        if faces and obj.type is ObjectType.MESH:
+        if mesh_faces and obj.type is ObjectType.MESH:
             _mesh_triangles(obj, scn, window, projection, viewport, commands)
         elif obj.type is ObjectType.POINT:
             _clip_point_object(obj, scn, viewport, commands)

@@ -120,3 +120,22 @@ def test_a_face_reaching_behind_the_cop_is_dropped_not_mirrored():
     controller.display_file.add(_tile("tile", -20, -20, 20, 20, 0, BLUE))
     painted = _painted(_raster(controller, RenderMode.ZBUFFER))
     assert painted == {(x, y) for x in range(40, 60) for y in range(40, 60)}
+
+
+def test_geometry_on_the_window_border_lands_on_the_last_pixels():
+    # The window is closed: x = 100 and y = -100 map to pixel 100 of a 100-pixel
+    # framebuffer, which must still draw, in the last column and row.
+    controller = Controller()
+    controller.add_object("right", ObjectType.LINE, "(100, -50),(100, 50)", RED)
+    controller.add_object("bottom", ObjectType.LINE, "(-50, -100),(50, -100)", RED)
+    painted = _painted(_raster(controller))
+    assert {(99, y) for y in range(25, 76)} <= painted
+    assert {(x, 99) for x in range(25, 76)} <= painted
+
+
+def test_wireframe_mode_rasterizes_a_mesh_as_its_edges():
+    controller = Controller()
+    controller.display_file.add(_tile("tile", -50, -50, 50, 50, 0, RED))
+    painted = _painted(_raster(controller, RenderMode.WIREFRAME))
+    assert (25, 50) in painted and (50, 25) in painted  # on the edges
+    assert (50, 50) not in painted  # not filled
