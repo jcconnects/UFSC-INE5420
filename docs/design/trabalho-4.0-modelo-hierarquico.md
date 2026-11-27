@@ -1,7 +1,7 @@
 # Trabalho 4.0 — Modelo hierárquico de um robô bípede
 
-Robô humanoide animado em OpenGL com dois tipos de movimento, **andar** e **correr** (mais **parado**),
-controlado pelo teclado. Como rodar e roteiro da demonstração: [`docs/executar.md`](../executar.md#trabalho-40--robô-bípede-modelos-hierárquicos).
+Robô humanoide animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e
+**parado**, dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular). Como rodar e roteiro da demonstração: [`docs/executar.md`](../executar.md#trabalho-40--robô-bípede-modelos-hierárquicos).
 
 ## Escolhas
 
@@ -17,9 +17,9 @@ trabalho4/
   hierarchy/
     skeleton.py   árvore de juntas, medidas da perna, o percurso push/pop e uma pilha de matrizes em Python puro
     gaits.py      marchas: tempo da passada, trajetória dos pés + cinemática inversa, curvas
-    animator.py   estado no mundo: fase, pose, transição, posição/rumo, pés ancorados, voo
+    animator.py   estado no mundo: fase, pose, transição, direção, passo, pulo, posição/rumo, pés ancorados, voo
   gl_view.py      QOpenGLWidget: câmera, chão, luz, sombra, desenho do robô
-  main.py         janela, relógio (~60 fps) e teclado
+  main.py         janela, relógio (~60 fps) e teclado (direção relativa à câmera)
 tests/trabalho4/  test_skeleton.py, test_gaits.py, test_animator.py
 ```
 
@@ -63,8 +63,9 @@ Assim o percurso que desenha é o mesmo que é testado.
 ## As marchas
 
 Uma **passada** é um ciclo completo das duas pernas, com fase de 0 a 1. O pé esquerdo toca o chão na fase
-0 e o direito meia passada depois; as duas pernas compartilham uma descrição, lida com meia passada de
-defasagem, e cada braço balança com a perna oposta.
+0 e, no andar e no correr, o direito meia passada depois; as duas pernas compartilham uma descrição, lida
+com meia passada de defasagem (no pulo, sem defasagem: as pernas andam juntas), e cada braço balança com a
+perna oposta.
 
 O tempo segue a tabela de locomoção bípede do professor: o **duty factor** é a fração da passada em que
 cada pé fica no chão.
@@ -77,6 +78,17 @@ cada pé fica no chão.
 | Comprimento da passada | 1,1 m | 2,25 m |
 | Altura do quadril | oscila 3 cm (mais alto no meio do apoio) | mais baixa, afunda no meio do apoio |
 | Tronco / braços | quase ereto, cotovelos soltos | inclinado 12°, cotovelos a ~90° |
+
+**Pular** é uma marcha com as duas pernas em fase (`leg_offset = 0`) e período de 1,1 s, escrita como um
+laço que começa no pouso: amortece, fica de pé, agacha com os braços para trás e o tronco inclinado,
+impulsiona na ponta dos pés balançando os braços para cima, voa com os joelhos encolhidos e pousa. Um pulo
+toca o laço uma vez, de pé (`JUMP_START`) a de pé. Metade do ciclo é voo (0,55 s): o quadril sobe ~35 cm.
+A postura de pé do pulo deixa os joelhos um pouco dobrados (~21°): com a perna esticada, o alvo da
+cinemática inversa fica na borda do alcance, onde o ângulo do joelho salta com qualquer variação.
+
+**Passo.** A pose recebe também o tamanho do passo (`stride`, de 0 a 1), que escala o trilho dos pés: 1 é
+a marcha inteira, 0 é marchar no lugar. É o que permite partir e parar sem arrastar os pés (veja o
+animador).
 
 **Pernas por trajetória do pé + cinemática inversa.** Em vez de tabelas de ângulos, cada marcha diz onde
 o pé deve estar:
@@ -148,8 +160,25 @@ A cada quadro (`update(dt)`): avança a fase, calcula a pose da marcha e posicio
 - **Transição.** Trocar de marcha faz um cross-fade de 0,3 s (smoothstep) da pose atual para a nova; a fase
   é compartilhada, então as pernas continuam onde estavam. Se a troca acontece no ar, o voo termina antes
   do pouso na nova marcha.
-- **Rumo.** As setas giram o rumo em torno de y, pivotando o corpo sobre o ponto do pé que está no chão;
-  o deslocamento segue o rumo.
+- **Direção.** `steer(rumo, correr)` pede uma direção: o robô gira até ela a no máximo 360°/s, pelo
+  caminho mais curto, pivotando o corpo sobre o ponto do pé que está no chão; o deslocamento segue o
+  rumo. `steer(None)` pede para parar.
+- **Partir e parar.** Mudar entre marchas mistura ângulos, e uma mistura entre a pose de pés juntos e a de
+  pés afastados faz um dos pés arrastar ou o corpo voltar para trás (até 40 cm). Por isso partir e parar
+  mudam o tamanho do passo, não a marcha: ao partir, os passos começam no lugar e se alongam em 0,6 s; ao
+  parar, encurtam até zero e só então o robô fica de pé. O passo só muda com no máximo um pé no chão —
+  com os dois apoiados, os dois teriam de concordar. Parar leva ~0,4 m andando e ~0,9 m correndo.
+- **Pulo.** `jump()` só vale com um pé no chão: um cross-fade rápido (0,12 s, para não engolir o
+  agachamento) leva à marcha de pulo, que roda um ciclo e devolve o robô ao que a direção pedir —
+  andar, correr ou ficar parado — começando com os passos no lugar.
+
+## Controles (`main.py`)
+
+A janela guarda as teclas seguradas (ignorando a repetição automática). A cada quadro, W/↑ e S/↓ somam
+"para dentro da tela" e "para a câmera", A/← e D/→ somam "para os lados"; o rumo é o da câmera
+(`yaw + 180°`) menos o ângulo dessa soma, então as direções seguem a câmera orbitada. Sem tecla de direção,
+`steer(None)`; Shift segurado pede correr; Espaço chama `jump()`. Se a janela perde o foco, as teclas
+são esquecidas (a soltura não chegaria) e o robô para.
 
 ## Desenho (OpenGL)
 
@@ -167,20 +196,26 @@ Três seams, combinadas antes de escrever os testes:
    o joelho dobra no referencial já girado pelo quadril; mover uma junta não mexe nas outras (push/pop);
    braço à frente + cotovelo dobrado aponta o antebraço para cima; inclinar o tronco leva cabeça e braços,
    não as pernas; nomes únicos.
-2. **Marchas** (`WALK`/`RUN`/`IDLE`): lado direito repete o esquerdo meia passada depois; laço sem saltos;
-   braço contra a perna do mesmo lado; correr tem passada mais rápida e amplitudes maiores; duty factors
-   da tabela do professor; andar sempre com um pé no chão, correr com voo; parado numa pose só.
+2. **Marchas** (`WALK`/`RUN`/`IDLE`/`JUMP`): lado direito repete o esquerdo meia passada depois; laço sem
+   saltos; braço contra a perna do mesmo lado; correr tem passada mais rápida e amplitudes maiores; duty
+   factors da tabela do professor; andar sempre com um pé no chão, correr com voo; parado numa pose só;
+   no pulo pernas e braços juntos, começo de pé, agachamento fundo e voo; o próximo toque depois de uma
+   decolagem.
 3. **Animador**: pé de apoio sem deslizar e no chão (andar e correr); ritmo constante; os dois pés no
    chão na troca de apoio da caminhada; fase aérea sem afundar no chão ao pousar; transições sem saltos
    (um salto tem o mesmo tamanho em qualquer taxa de quadros) e sem o pé no chão deslizar; virar
-   pivotando no pé apoiado; parar.
+   pivotando no pé apoiado; parar; direção (andar e correr para um rumo, girar pelo lado mais curto a
+   velocidade limitada); partir e parar sem passo para trás nem pé arrastado; pulo (tempo no ar, altura,
+   pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar).
 
 A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 
 ## Limitações conhecidas
 
-- Virar é em passos de 5° por tecla (segurar a tecla repete): o corpo gira sobre o pé apoiado, sem uma
-  curva suave como a de um andar em arco.
+- O pulo é parado, com os dois pés: pular andando ou correndo freia o corpo e salta no lugar (não há salto
+  em distância). Disparado no meio de uma passada, o pé de trás junta-se ao da frente com um arrasto de
+  2–3 cm.
+- Parar ainda balança o corpo alguns milímetros para trás enquanto os pés rolam marchando no lugar.
 - Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé. O robô se apoia no pé
   que estiver no chão, que pode não ser o pé de apoio da nova marcha: esse fica no ar (até ~8 cm no meio
   da troca) e só pousa quando a mistura termina. O pé que começa a se erguer ainda raspa no chão até

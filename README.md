@@ -61,7 +61,7 @@ Requer [uv](https://docs.astral.sh/uv/) (ele instala Python e dependências sozi
 
 ```bash
 uv run python src/main.py         # abre a GUI do SGI
-uv run python -m trabalho4.main   # Trabalho 4.0: robô bípede andando e correndo (OpenGL)
+uv run python -m trabalho4.main   # Trabalho 4.0: robô bípede andando, correndo e pulando (OpenGL)
 uv run pytest                     # roda os testes do núcleo
 ```
 

@@ -169,7 +169,7 @@ Desde o Trabalho 1.7 o mundo é 3D: todo tipo aceita `(x, y, z)`, e um `(x, y)` 
 
 Um robô humanoide modelado como uma hierarquia de juntas e animado em OpenGL (pipeline fixo, pilha de
 matrizes `glPushMatrix`/`glPopMatrix`), com os dois movimentos pedidos — **andar** e **correr** — e mais
-**parado**. É um programa à parte do SGI; rode da raiz do repositório:
+**pular** e **parado**. É um programa à parte do SGI; rode da raiz do repositório:
 
 ```bash
 uv run python -m trabalho4.main
@@ -177,28 +177,33 @@ uv run python -m trabalho4.main
 
 | Ação | Como |
 |------|------|
-| **Andar** | tecla **1** |
-| **Correr** | tecla **2** |
-| **Parar** | tecla **0** |
-| **Virar** | **←** / **→** (segurando, gira sem parar) |
+| **Andar** para um lado | segurar **W A S D** ou as **setas** — o lado é o da tela: **W**/**↑** para dentro dela, **S**/**↓** para a câmera, **A**/**←** e **D**/**→** para os lados; duas teclas juntas dão a diagonal |
+| **Correr** | segurar **Shift** junto com a direção |
+| **Parar** | soltar as teclas de direção |
+| **Pular** | **Espaço** |
 | **Orbitar a câmera** | arrastar com o botão esquerdo |
 | **Zoom** | scroll do mouse |
 
-A barra de status mostra a marcha atual e a velocidade; a câmera acompanha o robô.
+O robô gira até o lado pedido (360°/s) enquanto anda. A barra de status mostra a marcha atual e a
+velocidade; a câmera acompanha o robô. Se a janela perde o foco, o robô para.
 
 Roteiro rápido:
 
 1. Parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
    pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
-2. **1** (andar, ~1,1 m/s): o pé de apoio fica cravado no chão enquanto o corpo passa sobre ele (não
-   patina), sempre há um pé no chão e, nas trocas de apoio, os dois; o quadril sobe e desce ~3 cm.
-3. **2** (correr, ~3,2 m/s): tronco inclinado, braços dobrados, joelho do balanço até ~110°. Na sombra
-   aparece a **fase aérea**: duas vezes por passada os dois pés saem do chão.
-4. Troque **1** ↔ **2** ↔ **0** a qualquer instante: a pose passa de uma marcha à outra suavemente
-   (0,3 s), sem o pé no chão escorregar, e, se o robô estiver no ar, ele completa o voo e pousa já na
-   nova marcha.
-5. **←** / **→**: o robô muda de rumo girando sobre o pé apoiado; arraste para ver de frente, de lado ou de
-   cima.
+2. Segure **W** (andar, ~1,1 m/s): os passos começam no lugar e se alongam; o pé de apoio fica cravado
+   no chão enquanto o corpo passa sobre ele (não patina), sempre há um pé no chão e, nas trocas de apoio,
+   os dois; o quadril sobe e desce ~3 cm.
+3. Segure **Shift** também (correr, ~3,2 m/s): tronco inclinado, braços dobrados, joelho do balanço até
+   ~110°. Na sombra aparece a **fase aérea**: duas vezes por passada os dois pés saem do chão.
+4. Solte as teclas: os passos encurtam até o robô parar de pé, sem voltar para trás nem arrastar o pé
+   (~0,4 m andando, ~0,9 m correndo). Alterne andar e correr a qualquer instante: a pose passa de uma
+   marcha à outra suavemente e, se o robô estiver no ar, ele completa o voo antes de pousar.
+5. **A**/**D** e as diagonais: o robô vira para o lado pedido girando sobre o pé apoiado. Arraste para ver
+   de frente, de lado ou de cima — as direções seguem a câmera.
+6. **Espaço**: salto com os dois pés — agacha com os braços para trás, impulsiona na ponta dos pés
+   balançando os braços para cima, voa ~0,5 s (o quadril sobe ~35 cm, joelhos encolhidos), pousa
+   amortecendo e volta ao que as teclas pedem.
 
 O desenho do modelo (hierarquia, marchas, cinemática inversa das pernas, ancoragem dos pés):
 [`docs/design/trabalho-4.0-modelo-hierarquico.md`](design/trabalho-4.0-modelo-hierarquico.md).
@@ -216,7 +221,8 @@ borda (PyQt) e não é coberta por testes automatizados.
 Os testes do Trabalho 4.0 (`tests/trabalho4/`) cobrem o núcleo do robô, também sem OpenGL: a hierarquia
 (composição das matrizes, isolamento push/pop), as marchas (antifase, laço sem saltos, braços contra as
 pernas, duty factors) e o animador (pé de apoio sem deslizar e no chão, ritmo constante, fase aérea,
-transições sem saltos nem pé deslizando, virar sobre o pé apoiado, parar).
+transições sem saltos nem pé deslizando, virar sobre o pé apoiado, direção pelas teclas, partir e
+parar sem passo para trás, salto).
 
 ## Notas de ambiente
 
