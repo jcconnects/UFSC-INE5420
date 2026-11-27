@@ -1,10 +1,10 @@
-"""The biped's hierarchy and the matrix-stack walk that poses it.
+"""The biped's hierarchy and the matrix-stack traversal that poses it.
 
 A skeleton is a tree of joints. Each joint sits at an offset in its parent's
 frame and turns by its posed angle about its axis, carrying every part below it.
-Posing the tree is the OpenGL matrix-stack walk: push the parent's frame,
+Posing the tree is the OpenGL matrix-stack traversal: push the parent's frame,
 translate to the joint, rotate by its angle, visit the joint, recurse into the
-children, pop. `walk` does that against any stack with push/pop/translate/rotate
+children, pop. `traverse` does that against any stack with push/pop/translate/rotate
 -- the GL view hands it glPushMatrix & co., `MatrixStack` is the pure-Python
 twin used to measure where each joint ends up (tests, foot planting).
 
@@ -26,6 +26,15 @@ Matrix = list[list[float]]
 FLEXES_FORWARD: Vec3 = (-1.0, 0.0, 0.0)  # a hanging part swings to +z; the foot tips its toes up
 FLEXES_BACKWARD: Vec3 = (1.0, 0.0, 0.0)  # a hanging part swings to -z (knee); an upright one leans to +z
 
+# Leg measurements; the gaits size their inverse kinematics by them. The heel
+# and toe are the back and front edges of the sole, as (forward, up) from the
+# ankle with the foot level.
+THIGH = 0.45  # hip to knee
+SHIN = 0.43  # knee to ankle
+HEEL = (-0.07, -0.08)
+TOE = (0.19, -0.08)
+FOOT_WIDTH, FOOT_HEIGHT = 0.12, 0.07
+
 
 @dataclass(frozen=True)
 class Joint:
@@ -45,9 +54,12 @@ class Joint:
 
 
 def _leg(side: str, x: float) -> Joint:
+    (heel_forward, sole_up), (toe_forward, _) = HEEL, TOE
+    foot_size = (FOOT_WIDTH, FOOT_HEIGHT, toe_forward - heel_forward)
+    foot_center = (0.0, sole_up + FOOT_HEIGHT / 2, (heel_forward + toe_forward) / 2)
     return Joint(f"{side}_hip", (x, -0.04, 0.0), FLEXES_FORWARD, (0.13, 0.44, 0.13), (0.0, -0.22, 0.0), (
-        Joint(f"{side}_knee", (0.0, -0.45, 0.0), FLEXES_BACKWARD, (0.11, 0.42, 0.11), (0.0, -0.21, 0.0), (
-            Joint(f"{side}_ankle", (0.0, -0.43, 0.0), FLEXES_FORWARD, (0.12, 0.07, 0.26), (0.0, -0.045, 0.06)),
+        Joint(f"{side}_knee", (0.0, -THIGH, 0.0), FLEXES_BACKWARD, (0.11, 0.42, 0.11), (0.0, -0.21, 0.0), (
+            Joint(f"{side}_ankle", (0.0, -SHIN, 0.0), FLEXES_FORWARD, foot_size, foot_center),
         )),
     ))
 
@@ -76,8 +88,8 @@ def build_biped() -> Joint:
     ))
 
 
-def walk(joint: Joint, pose: dict[str, float], stack, visit: Callable[[Joint], None]) -> None:
-    """Depth-first walk of the hierarchy, OpenGL matrix-stack style.
+def traverse(joint: Joint, pose: dict[str, float], stack, visit: Callable[[Joint], None]) -> None:
+    """Depth-first traversal of the hierarchy, OpenGL matrix-stack style.
 
     Each joint pushes its parent's frame, moves to its own origin, turns by its
     posed angle, lets `visit` draw or record it in that frame, recurses and pops
@@ -88,7 +100,7 @@ def walk(joint: Joint, pose: dict[str, float], stack, visit: Callable[[Joint], N
     stack.rotate(pose.get(joint.name, 0.0), *joint.axis)
     visit(joint)
     for child in joint.children:
-        walk(child, pose, stack, visit)
+        traverse(child, pose, stack, visit)
     stack.pop()
 
 
@@ -128,13 +140,13 @@ class MatrixStack:
 
 
 def joint_frames(root: Joint, pose: dict[str, float], stack: MatrixStack | None = None) -> dict[str, Matrix]:
-    """Frame (joint-to-world matrix) of every joint for a pose: the renderer's walk.
+    """Frame (joint-to-world matrix) of every joint for a pose: the renderer's traversal.
 
     `stack` may come with the root already placed in the world.
     """
     stack = stack or MatrixStack()
     frames: dict[str, Matrix] = {}
-    walk(root, pose, stack, lambda joint: frames.__setitem__(joint.name, stack.top))
+    traverse(root, pose, stack, lambda joint: frames.__setitem__(joint.name, stack.top))
     return frames
 
 
@@ -144,12 +156,6 @@ def joints(root: Joint):
     for child in root.children:
         yield from joints(child)
 
-
-def sole(part: Joint) -> tuple[Vec3, Vec3]:
-    """Heel and toe: the back and front edges of the bottom of a part's box, in its frame."""
-    x, y, z = part.center
-    _, height, depth = part.size
-    return (x, y - height / 2, z - depth / 2), (x, y - height / 2, z + depth / 2)
 
 
 def transform_point(matrix: Matrix, point: Vec3) -> Vec3:

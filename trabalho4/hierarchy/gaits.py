@@ -26,7 +26,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .skeleton import build_biped, joints, sole
+from .skeleton import HEEL, SHIN, THIGH, TOE
 
 
 @dataclass(frozen=True)
@@ -64,12 +64,9 @@ def _flat(value: float) -> Curve:
     return Curve(((0.0, value),))
 
 
-# Leg geometry, read off the robot: segment lengths, and the heel and toe as
-# (height, forward) offsets from the ankle with the foot level.
-_PARTS = {part.name: part for part in joints(build_biped())}
-THIGH = -_PARTS["left_knee"].offset[1]
-SHIN = -_PARTS["left_ankle"].offset[1]
-HEEL, TOE = ((y, z) for _, y, z in sole(_PARTS["left_ankle"]))
+def leg_phases(phase: float) -> dict[str, float]:
+    """Each leg's own phase at a stride phase: the right foot strikes half a stride after the left."""
+    return {"left": phase % 1.0, "right": (phase + 0.5) % 1.0}
 
 
 @dataclass(frozen=True)
@@ -95,15 +92,15 @@ class Gait:
         Hip/shoulder/elbow > 0 swing forward, knee > 0 folds back, ankle > 0
         lifts the toes, waist > 0 leans forward.
         """
-        left_leg, right_leg = phase % 1.0, (phase + 0.5) % 1.0
+        legs = leg_phases(phase)
         pose = {"waist": self.waist(phase), "neck": self.neck(phase)}
-        for side, leg, other_leg in (("left", left_leg, right_leg), ("right", right_leg, left_leg)):
-            hip, knee = _leg_angles(*self._ankle(leg, phase))
+        for side, other_side in (("left", "right"), ("right", "left")):
+            hip, knee = _leg_angles(*self._ankle(legs[side], phase))
             pose[f"{side}_hip"] = hip
             pose[f"{side}_knee"] = knee
-            pose[f"{side}_ankle"] = self.foot_pitch(leg) - hip + knee
-            pose[f"{side}_shoulder"] = self.shoulder(other_leg)
-            pose[f"{side}_elbow"] = self.elbow(other_leg)
+            pose[f"{side}_ankle"] = self.foot_pitch(legs[side]) - hip + knee
+            pose[f"{side}_shoulder"] = self.shoulder(legs[other_side])
+            pose[f"{side}_elbow"] = self.elbow(legs[other_side])
         return pose
 
     def support_leg(self, phase: float) -> str | None:
@@ -111,30 +108,30 @@ class Gait:
 
         None while both feet are in the air (a run's flight phases).
         """
-        legs = {"left": phase % 1.0, "right": (phase + 0.5) % 1.0}
+        legs = leg_phases(phase)
         down = [side for side, leg_phase in legs.items() if leg_phase < self.duty_factor]
         return min(down, key=lambda side: legs[side], default=None)
 
-    def _ankle(self, leg: float, phase: float) -> tuple[float, float]:
-        """Ankle (forward, up) from the hip, for a leg at its own phase `leg` and the stride at `phase`."""
-        if leg < self.duty_factor:
-            return self._planted_ankle(leg, phase)
+    def _ankle(self, leg_phase: float, phase: float) -> tuple[float, float]:
+        """Ankle (forward, up) from the hip, for a leg at its own phase and the stride at `phase`."""
+        if leg_phase < self.duty_factor:
+            return self._planted_ankle(leg_phase, phase)
         # Swing: from the toe-off to the next strike, matching the track's speed at both ends.
-        lift_off = self._planted_ankle(self.duty_factor, phase - (leg - self.duty_factor))
-        strike = self._planted_ankle(0.0, phase + (1.0 - leg))
-        s = (leg - self.duty_factor) / (1.0 - self.duty_factor)
+        lift_off = self._planted_ankle(self.duty_factor, phase - (leg_phase - self.duty_factor))
+        strike = self._planted_ankle(0.0, phase + (1.0 - leg_phase))
+        s = (leg_phase - self.duty_factor) / (1.0 - self.duty_factor)
         track_speed = -self.stance_length / self.duty_factor * (1.0 - self.duty_factor)
         forward = _hermite(lift_off[0], strike[0], track_speed, track_speed, s)
         ease = (1.0 - math.cos(math.pi * s)) / 2.0
         up = lift_off[1] + (strike[1] - lift_off[1]) * ease + self.lift * math.sin(math.pi * s)
         return forward, up
 
-    def _planted_ankle(self, leg: float, phase: float) -> tuple[float, float]:
+    def _planted_ankle(self, leg_phase: float, phase: float) -> tuple[float, float]:
         """Ankle of a foot on the ground: its pivot rides the track, the foot pitched about it."""
-        track = self.reach - self.stance_length * leg / self.duty_factor
-        pitch = self.foot_pitch(leg)
-        pivot_up, pivot_forward = HEEL if pitch > 0 else TOE
-        turned_up, turned_forward = _pitched((pivot_up, pivot_forward), pitch)
+        track = self.reach - self.stance_length * leg_phase / self.duty_factor
+        pitch = self.foot_pitch(leg_phase)
+        pivot_forward, _ = pivot = HEEL if pitch > 0 else TOE
+        turned_forward, turned_up = _pitched(pivot, pitch)
         return track + pivot_forward - turned_forward, -self.hip_height(phase) - turned_up
 
 
@@ -148,10 +145,10 @@ def _leg_angles(forward: float, up: float) -> tuple[float, float]:
 
 
 def _pitched(point: tuple[float, float], degrees: float) -> tuple[float, float]:
-    """A (height, forward) offset from the ankle, after the foot pitches toes-up by `degrees`."""
-    up, forward = point
+    """A (forward, up) offset from the ankle, after the foot pitches toes-up by `degrees`."""
+    forward, up = point
     c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-    return up * c + forward * s, -up * s + forward * c
+    return forward * c - up * s, forward * s + up * c
 
 
 def _hermite(p0: float, p1: float, m0: float, m1: float, s: float) -> float:

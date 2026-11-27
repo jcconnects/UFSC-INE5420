@@ -4,8 +4,7 @@ import pytest
 from pytest import approx
 
 from trabalho4.hierarchy.animator import Animator
-from trabalho4.hierarchy.gaits import IDLE, RUN, WALK
-from trabalho4.hierarchy.skeleton import build_biped
+from trabalho4.hierarchy.gaits import IDLE, RUN, WALK, leg_phases
 
 DT = 1 / 120
 
@@ -17,7 +16,7 @@ def _contact(foot):
 
 @pytest.mark.parametrize("gait", [WALK, RUN], ids=lambda gait: gait.name)
 def test_the_supporting_foot_stays_planted_on_the_ground(gait):
-    robot = Animator(build_biped(), gait)
+    robot = Animator(gait)
 
     planted_frames = 0
     for _ in range(round(2.0 / DT)):
@@ -37,7 +36,7 @@ def test_the_supporting_foot_stays_planted_on_the_ground(gait):
 
 def _strided(gait, strides=1, dt=DT):
     """A robot settled into the gait, then the frames of the next strides."""
-    robot = Animator(build_biped(), gait)
+    robot = Animator(gait)
     for _ in range(round(gait.period / dt)):
         robot.update(dt)
     for _ in range(round(strides * gait.period / dt)):
@@ -56,16 +55,14 @@ def test_each_gait_keeps_a_steady_pace(gait, slowest, fastest):
 
 def test_both_feet_are_down_while_the_walk_hands_the_body_over():
     for robot in _strided(WALK):
-        if robot.gait.support_leg(robot.phase) and all(
-            leg_phase < WALK.duty_factor for leg_phase in (robot.phase % 1, (robot.phase + 0.5) % 1)
-        ):
+        if all(leg_phase < WALK.duty_factor for leg_phase in leg_phases(robot.phase).values()):
             soles = robot.sole_points()
             assert [_contact(soles[side])[1] for side in ("left", "right")] == approx([0.0, 0.0], abs=0.002)
 
 
 def _largest_steps_through_a_switch(before, after, dt):
     """Largest one-frame change of any joint angle and of the pelvis height, around a gait switch."""
-    robot = Animator(build_biped(), before)
+    robot = Animator(before)
     for _ in range(round(0.4 * before.period / dt)):  # mid-stride: a run is in flight here
         robot.update(dt)
     robot.set_gait(after)
@@ -91,7 +88,7 @@ def test_switching_gaits_blends_into_the_new_motion_without_snapping(before, aft
 
 
 def test_a_quarter_turn_left_walks_off_toward_the_robots_left():
-    robot = Animator(build_biped(), WALK)
+    robot = Animator(WALK)
 
     robot.turn(90)
     for _ in range(round(1.0 / DT)):
@@ -102,7 +99,7 @@ def test_a_quarter_turn_left_walks_off_toward_the_robots_left():
 
 
 def test_stopping_brings_the_robot_to_rest():
-    robot = Animator(build_biped(), WALK)
+    robot = Animator(WALK)
     for _ in range(round(1.0 / DT)):
         robot.update(DT)
 

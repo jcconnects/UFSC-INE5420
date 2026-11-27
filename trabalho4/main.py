@@ -18,7 +18,6 @@ from PyQt6.QtWidgets import QApplication, QMainWindow
 from .gl_view import RobotView
 from .hierarchy.animator import Animator
 from .hierarchy.gaits import IDLE, RUN, WALK
-from .hierarchy.skeleton import build_biped
 
 GAIT_KEYS = {Qt.Key.Key_1: WALK, Qt.Key.Key_2: RUN, Qt.Key.Key_0: IDLE}
 TURN_STEP = 5.0  # degrees per key press; holding the key repeats it
@@ -32,7 +31,7 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Trabalho 4.0 - Biped robot (hierarchical model)")
-        self.animator = Animator(build_biped())
+        self.animator = Animator()
         self.view = RobotView(self.animator)
         self.setCentralWidget(self.view)
         self.resize(1100, 750)

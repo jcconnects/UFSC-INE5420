@@ -17,11 +17,12 @@ from __future__ import annotations
 import math
 
 from .gaits import IDLE, Gait
-from .skeleton import Joint, MatrixStack, joint_frames, joints, sole, transform_point
+from .skeleton import HEEL, TOE, MatrixStack, build_biped, joint_frames, transform_point
 
-SIDES = ("left", "right")
 GRAVITY = 9.81  # m/s^2
 BLEND_TIME = 0.3  # seconds to cross-fade into a new gait
+ANKLES = {"left": "left_ankle", "right": "right_ankle"}
+SOLE = [(0.0, up, forward) for forward, up in (HEEL, TOE)]  # heel and toe in the ankle's frame
 
 Pose = dict[str, float]
 Soles = dict[str, list[tuple[float, float, float]]]  # heel and toe of each foot
@@ -30,9 +31,8 @@ Soles = dict[str, list[tuple[float, float, float]]]  # heel and toe of each foot
 class Animator:
     """The biped's state in the world: gait, stride phase, pose and placement."""
 
-    def __init__(self, skeleton: Joint, gait: Gait = IDLE) -> None:
-        self.skeleton = skeleton
-        self._feet = {part.name.removesuffix("_ankle"): part for part in joints(skeleton) if part.name.endswith("_ankle")}
+    def __init__(self, gait: Gait = IDLE) -> None:
+        self.skeleton = build_biped()
         self.gait = gait
         self.phase = 0.0
         self.x = self.z = 0.0  # pelvis over the ground, meters
@@ -63,10 +63,10 @@ class Animator:
         self._blend = min(1.0, self._blend + dt / BLEND_TIME)
         self.pose = self._pose_at(self.phase, self._blend)
         soles = self._soles_under_pelvis(self.pose)
-        leg = self.gait.support_leg(self.phase)
-        if leg and not self._airborne():
-            contact = soles[leg].index(min(soles[leg], key=lambda point: point[1]))
-            step = self._soles[leg][contact][2] - soles[leg][contact][2]
+        support = self.gait.support_leg(self.phase)
+        if support and not self._airborne():
+            contact = soles[support].index(min(soles[support], key=lambda point: point[1]))
+            step = self._soles[support][contact][2] - soles[support][contact][2]
             self.speed = step / dt
             self.height = self._ground_height(soles)
             self._takeoff = None
@@ -119,7 +119,7 @@ class Animator:
 
     def _foot_soles(self, pose: Pose, stack: MatrixStack) -> Soles:
         frames = joint_frames(self.skeleton, pose, stack)
-        return {side: [transform_point(frames[foot.name], point) for point in sole(foot)] for side, foot in self._feet.items()}
+        return {side: [transform_point(frames[ankle], point) for point in SOLE] for side, ankle in ANKLES.items()}
 
     @staticmethod
     def _ground_height(soles: Soles) -> float:

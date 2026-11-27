@@ -1,8 +1,8 @@
 """OpenGL view of the biped (fixed-function pipeline).
 
-The robot is drawn by the skeleton's matrix-stack walk run on OpenGL's own
+The robot is drawn by the skeleton's matrix-stack traversal run on OpenGL's own
 modelview stack: every joint is glPushMatrix, glTranslate to the joint,
-glRotate by its angle, draw its box, recurse, glPopMatrix. The same walk, run a
+glRotate by its angle, draw its box, recurse, glPopMatrix. The same traversal, run a
 second time under a matrix that flattens everything onto the floor along the
 light, draws the shadow -- so the feet visibly meet it on the ground and leave
 it in a run's flight phases.
@@ -59,9 +59,9 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 
 from .hierarchy.animator import Animator
-from .hierarchy.skeleton import Joint, walk
+from .hierarchy.skeleton import Joint, traverse
 
-# skeleton.walk's stack interface, backed by OpenGL's modelview stack.
+# skeleton.traverse's stack interface, backed by OpenGL's modelview stack.
 GL_MATRIX_STACK = SimpleNamespace(push=glPushMatrix, pop=glPopMatrix, translate=glTranslatef, rotate=glRotatef)
 
 LIGHT = (0.4, 1.0, 0.6)  # direction toward the sun
@@ -145,11 +145,11 @@ class RobotView(QOpenGLWidget):
         self._shadow_pass = shadow
         glPushMatrix()
         self.animator.place(GL_MATRIX_STACK)
-        walk(self.animator.skeleton, self.animator.pose, GL_MATRIX_STACK, self._draw_part)
+        traverse(self.animator.skeleton, self.animator.pose, GL_MATRIX_STACK, self._draw_part)
         glPopMatrix()
 
     def _draw_part(self, joint: Joint) -> None:
-        """Draw a joint's box in the joint's frame, which the walk has just set up."""
+        """Draw a joint's box in the joint's frame, which the traversal has just set up."""
         glPushMatrix()
         glTranslatef(*joint.center)
         glScalef(*joint.size)
