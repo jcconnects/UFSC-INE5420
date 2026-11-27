@@ -16,7 +16,7 @@ Guia completo para rodar o Sistema Gráfico Interativo (Trabalho 1.1+) e sua su�
 
 Declaradas em [`pyproject.toml`](../pyproject.toml):
 
-- **Runtime:** `PyQt6` — GUI.
+- **Runtime:** `PyQt6` — GUI; `PyOpenGL` — OpenGL do Trabalho 4.0.
 - **Dev:** `pytest` — testes.
 
 A primeira execução de qualquer comando `uv run` resolve e instala tudo automaticamente em `.venv/`
@@ -165,6 +165,42 @@ Desde o Trabalho 1.7 o mundo é 3D: todo tipo aceita `(x, y, z)`, e um `(x, y)` 
   20×20, linhas separadas por `;`; o SGI a divide sozinho em sub-matrizes 4×4:
   `(x11,y11,z11),(x12,y12,z12),...;(x21,y21,z21),(x22,y22,z22),...;...(xij,yij,zij)`
 
+## Trabalho 4.0 — Robô bípede (modelos hierárquicos)
+
+Um robô humanoide modelado como uma hierarquia de juntas e animado em OpenGL (pipeline fixo, pilha de
+matrizes `glPushMatrix`/`glPopMatrix`), com os dois movimentos pedidos — **andar** e **correr** — e mais
+**parado**. É um programa à parte do SGI; rode da raiz do repositório:
+
+```bash
+uv run python -m trabalho4.main
+```
+
+| Ação | Como |
+|------|------|
+| **Andar** | tecla **1** |
+| **Correr** | tecla **2** |
+| **Parar** | tecla **0** |
+| **Virar** | **←** / **→** (segurando, gira sem parar) |
+| **Orbitar a câmera** | arrastar com o botão esquerdo |
+| **Zoom** | scroll do mouse |
+
+A barra de status mostra a marcha atual e a velocidade; a câmera acompanha o robô.
+
+Roteiro rápido:
+
+1. Parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
+   pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
+2. **1** (andar, ~1,1 m/s): o pé de apoio fica cravado no chão enquanto o corpo passa sobre ele (não
+   patina), sempre há um pé no chão e, nas trocas de apoio, os dois; o quadril sobe e desce ~3 cm.
+3. **2** (correr, ~3,2 m/s): tronco inclinado, braços dobrados, joelho do balanço até ~110°. Na sombra
+   aparece a **fase aérea**: duas vezes por passada os dois pés saem do chão.
+4. Troque **1** ↔ **2** ↔ **0** a qualquer instante: a pose passa de uma marcha à outra suavemente
+   (0,3 s) e, se o robô estiver no ar, ele completa o voo e pousa já na nova marcha.
+5. **←** / **→**: o robô muda de rumo; arraste para ver de frente, de lado ou de cima.
+
+O desenho do modelo (hierarquia, marchas, cinemática inversa das pernas, ancoragem dos pés):
+[`docs/design/trabalho-4.0-modelo-hierarquico.md`](design/trabalho-4.0-modelo-hierarquico.md).
+
 ## Rodar os testes
 
 ```bash
@@ -175,6 +211,11 @@ Cobrem o núcleo geométrico sem precisar de GUI: `geometry`, `viewport` (inclui
 **não-distorção**: quadrado continua quadrado), `display_file`/objetos e `parser`. A camada GUI é só
 borda (PyQt) e não é coberta por testes automatizados.
 
+Os testes do Trabalho 4.0 (`tests/trabalho4/`) cobrem o núcleo do robô, também sem OpenGL: a hierarquia
+(composição das matrizes, isolamento push/pop), as marchas (antifase, laço sem saltos, braços contra as
+pernas, duty factors) e o animador (pé de apoio sem deslizar e no chão, ritmo constante, fase aérea,
+transições sem saltos, virar, parar).
+
 ## Notas de ambiente
 
 - **Python:** o uv seleciona uma versão com wheels do PyQt6 disponíveis (atualmente 3.13). O código
@@ -183,6 +224,9 @@ borda (PyQt) e não é coberta por testes automatizados.
   for preciso trocar de binding, a mudança fica contida na camada `src/gui/` — o domínio não importa Qt.
 - **Headless / CI:** para rodar a GUI sem display (só para checar import/render), use
   `QT_QPA_PLATFORM=offscreen uv run python src/main.py`.
+- **OpenGL (Trabalho 4.0):** usa o pipeline fixo (OpenGL 2.1, perfil de compatibilidade — o padrão do
+  `QOpenGLWidget`), presente no macOS, Windows e Linux. Precisa de display: o modo `offscreen` não
+  cria contexto OpenGL.
 
 ## Estrutura executável
 
@@ -193,7 +237,11 @@ src/
   app/           controller + render_pipeline (a espinha dorsal)
   gui/           PyQt6 (só as bordas)
   main.py        ponto de entrada
-tests/           testes do núcleo
+trabalho4/       Trabalho 4.0 (robô bípede), à parte do SGI
+  hierarchy/     esqueleto, marchas e animador (Python puro, testável)
+  gl_view.py     desenho OpenGL (QOpenGLWidget)
+  main.py        janela, relógio e teclado
+tests/           testes do núcleo (os do Trabalho 4.0 em tests/trabalho4/)
 ```
 
 Detalhes de arquitetura e do plano 2D→3D: [`docs/design/trabalho-1.1-sketch.md`](design/trabalho-1.1-sketch.md).

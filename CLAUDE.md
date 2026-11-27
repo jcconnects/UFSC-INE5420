@@ -9,6 +9,7 @@ Personal coursework repository for **INE5420 — Computação Gráfica** (Comput
 - `README.md` — course overview + 2026.2 logistics (professor, rooms, TAs, evaluation, links). Source: https://programas-planos.inf.ufsc.br/planos/5297
 - `docs/class_notes.md` — running lecture notes, dated per class (Portuguese). Newest sections appended at the bottom.
 - `docs/trabalhos/` — specs for each graded activity (`Trabalho N.M.md`). Deliveries are incremental; see **Entregas de trabalhos**.
+- `trabalho4/` — Trabalho 4.0 (hierarchical biped robot, PyOpenGL + Qt), a package separate from the SGI in `src/`: run `uv run python -m trabalho4.main` from the repo root; tests in `tests/trabalho4/` (pytest's `pythonpath` includes the root). Design: `docs/design/trabalho-4.0-modelo-hierarquico.md`.
 
 No build system, tests, or dependencies exist yet. There is nothing to build, lint, or run.
 
