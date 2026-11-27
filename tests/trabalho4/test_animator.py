@@ -1,5 +1,7 @@
 """Animator (trabalho 4.0): the biped moving through the world on its gaits."""
 
+import math
+
 import pytest
 from pytest import approx
 
@@ -87,15 +89,52 @@ def test_switching_gaits_blends_into_the_new_motion_without_snapping(before, aft
     assert fine[1] < coarse[1] / 2  # pelvis height
 
 
+@pytest.mark.parametrize(
+    ("before", "after"), [(IDLE, WALK), (WALK, RUN), (WALK, IDLE), (RUN, IDLE)], ids=["start", "walk-run", "stop", "run-stop"]
+)
+def test_a_foot_resting_on_the_ground_never_slides_through_a_gait_switch(before, after):
+    robot = Animator(before)
+    for _ in range(round(0.4 * before.period / DT)):
+        robot.update(DT)
+    robot.set_gait(after)
+
+    slid = {}  # how far each heel and toe slid while resting on the ground
+    for _ in range(round(1.0 / DT)):
+        was = robot.sole_points()
+        robot.update(DT)
+        now = robot.sole_points()
+        for side in was:
+            for corner, (old, new) in enumerate(zip(was[side], now[side])):
+                if old[1] < 1e-3 and new[1] < 1e-3:
+                    slid[side, corner] = slid.get((side, corner), 0.0) + math.dist(old[::2], new[::2])
+
+    assert max(slid.values()) < 0.01  # m, over the whole switch
+
+
 def test_a_quarter_turn_left_walks_off_toward_the_robots_left():
     robot = Animator(WALK)
 
     robot.turn(90)
+    start_x, start_z = robot.x, robot.z
     for _ in range(round(1.0 / DT)):
         robot.update(DT)
 
-    assert robot.x > 0.8  # the robot started facing +z, so its left is +x
-    assert robot.z == approx(0.0, abs=1e-9)
+    assert robot.x - start_x > 0.8  # the robot started facing +z, so its left is +x
+    assert robot.z == approx(start_z, abs=1e-9)
+
+
+def test_turning_pivots_on_the_foot_on_the_ground():
+    robot = Animator(WALK)
+    for _ in range(round(0.3 / DT)):  # mid-stance on the left foot
+        robot.update(DT)
+    soles = robot.sole_points()
+    side = min(soles, key=lambda foot: _contact(soles[foot])[1])
+    corner = soles[side].index(_contact(soles[side]))
+
+    robot.turn(30)
+
+    assert robot.sole_points()[side][corner] == approx(soles[side][corner])
+    assert robot.heading == approx(30.0)
 
 
 def test_stopping_brings_the_robot_to_rest():

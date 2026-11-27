@@ -4,9 +4,11 @@ Each update advances the stride clock, poses the joints from the gait --
 cross-fading from the old pose for a moment after a gait change -- and places
 the body by its feet:
 
-- the foot carrying the body stays planted while the body travels over it: the
-  body moves by exactly as much as that foot's contact point slid back under the
-  pelvis, so the feet never skate;
+- the point of the feet on the ground (the support foot's heel or toe in a
+  steady gait) stays planted while the body travels over it: the body moves by
+  exactly as much as that point slid back under the pelvis, so the feet never
+  skate -- not even mid-blend, when it can be the other foot -- and turning
+  pivots the body on it;
 - the lowest point of the feet rests on the ground (y = 0);
 - in a run's flight phases the body coasts at its take-off speed on a ballistic
   arc that lands the next foot exactly as it strikes.
@@ -53,8 +55,13 @@ class Animator:
                 self._takeoff = (self.phase, self.height)
 
     def turn(self, degrees: float) -> None:
-        """Turn the heading; positive turns left."""
+        """Turn the heading, pivoting on the point of the feet on the ground; positive turns left."""
+        side, corner = _lowest(self._soles)
+        before_x, _, before_z = self.sole_points()[side][corner]
         self.heading = (self.heading + degrees) % 360.0
+        after_x, _, after_z = self.sole_points()[side][corner]
+        self.x += before_x - after_x
+        self.z += before_z - after_z
 
     def update(self, dt: float) -> None:
         """Advance the animation by dt seconds."""
@@ -63,10 +70,11 @@ class Animator:
         self._blend = min(1.0, self._blend + dt / BLEND_TIME)
         self.pose = self._pose_at(self.phase, self._blend)
         soles = self._soles_under_pelvis(self.pose)
-        support = self.gait.support_leg(self.phase)
-        if support and not self._airborne():
-            contact = soles[support].index(min(soles[support], key=lambda point: point[1]))
-            step = self._soles[support][contact][2] - soles[support][contact][2]
+        if self.gait.support_leg(self.phase) and not self._airborne():
+            # Plant whatever point is on the ground: the support foot in a steady gait,
+            # but mid-blend it can be the other foot.
+            side, corner = _lowest(soles)
+            step = self._soles[side][corner][2] - soles[side][corner][2]
             self.speed = step / dt
             self.height = self._ground_height(soles)
             self._takeoff = None
@@ -125,6 +133,11 @@ class Animator:
     def _ground_height(soles: Soles) -> float:
         """Pelvis height that sets the lowest point of the feet on the ground."""
         return -min(point[1] for foot in soles.values() for point in foot)
+
+
+def _lowest(soles: Soles) -> tuple[str, int]:
+    """Which foot and which of its heel or toe sits lowest: the point on the ground."""
+    return min(((side, corner) for side in soles for corner in range(len(SOLE))), key=lambda key: soles[key[0]][key[1]][1])
 
 
 def _landing(takeoff_phase: float) -> float:
