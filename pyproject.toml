@@ -5,6 +5,8 @@ description = "Sistema Gráfico Interativo — INE5420 Computação Gráfica (UF
 requires-python = ">=3.11"
 dependencies = [
     "PyQt6>=6.6",
+    # Trabalho 3.0: the framebuffer and the per-pixel shading work on arrays.
+    "numpy>=2.4.6",
 ]
 
 [dependency-groups]
@@ -13,7 +15,6 @@ dev = [
     "jupyter>=1.1.1",
     "matplotlib>=3.11.1",
     "nbconvert>=7.17.1",
-    "numpy>=2.4.6",
     "pytest>=8.0",
 ]
 
