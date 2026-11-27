@@ -12,7 +12,7 @@ def test_clear_paints_every_pixel_and_resets_depth_to_the_farthest():
     framebuffer.clear((10, 20, 30))
     assert framebuffer.color.shape == (3, 4, 3)
     assert (framebuffer.color == (10, 20, 30)).all()
-    # "Não esqueça de considerar o buffer de profundidade na função de limpeza."
+    # The spec: "do not forget the depth buffer in the clear function".
     assert (framebuffer.depth == np.inf).all()
 
 

@@ -56,7 +56,7 @@ Abre a janela do SGI. A interface tem:
 | **Centro de projeção (1.8)** | Slider ou campo *COP distance d* (só em perspectiva): d curto = grande angular, d longo = teleobjetiva. O COP e o campo de visão aparecem na margem inferior do canvas |
 | **Superfície de Bézier (1.9)** | *Add object* → tipo *surface*: pontos de controle 16 a 16, linhas da matriz separadas por `;` (ver abaixo); ou *Samples → 3D models → Bezier Surface* (3 retalhos, lida de um `.obj`) |
 | **Modo de renderização (3.0)** | Sidebar *Rendering*: *Wireframe* (o SGI do módulo 1, padrão), *Raster (no depth)*, *Z-buffer* ou *Phong* (ver abaixo) |
-| **Luz e material (3.0)** | Sidebar *Rendering*: posição da luz pontual (*Light x, y, z*, em coordenadas do mundo) e os coeficientes de Phong *ka*, *kd*, *ks* e *n* |
+| **Luz e material (3.0)** | Sidebar *Rendering*: posição da luz pontual (*Light x, y, z*, em coordenadas do mundo), as intensidades *Il* (da luz) e *Ia* (da luz ambiente) e os coeficientes de Phong *ka*, *kd*, *ks* e *n* |
 | **Superfície B-Spline (1.10)** | *Add object* → tipo *bspline_surface*: a matriz de controle inteira, de 4×4 a 20×20, linhas separadas por `;` (ver abaixo); ou *Samples → 3D models → Bspline Surface* (16 retalhos, lida de um `.obj`) |
 
 ### Perspectiva (Trabalho 1.8)
@@ -156,8 +156,10 @@ meio) e **desenhar polígono** (pilha de trapézios, regra par-ímpar — vale p
 | *Phong* (3.3) | O mesmo, com as faces das malhas iluminadas **por pixel** pelo modelo de Phong: `I = Ia·ka + Il·[kd·(N·L) + ks·(R·V)ⁿ]`, normais interpoladas (*Phong shading*) |
 
 Malhas (*mesh*) são os objetos `.obj` feitos de faces (`f`), como os exportados pelo Blender. No modo
-*Wireframe* elas aparecem como antes (as arestas); nos modos *raster*, preenchidas. Retas e curvas continuam
-sendo retas (sem profundidade nem iluminação) em todos os modos.
+*Wireframe* elas aparecem como antes (as arestas); nos modos *raster*, preenchidas. Só as faces das malhas
+passam pelo Z-buffer e pelo Phong: pontos, retas, curvas, superfícies (que são desenhadas como retas) e
+polígonos preenchidos entram no framebuffer na ordem do display file, sem profundidade nem iluminação. A luz
+não se atenua com a distância (`fatt = 1`).
 
 Roteiro rápido:
 
@@ -169,8 +171,8 @@ Roteiro rápido:
 4. *Rendering → Phong*: a bola ganha volume e brilho especular; o bloco, cujas faces têm vértices próprios, fica
    com faces chapadas e arestas vivas. Orbite com o botão esquerdo: a luz é fixa no mundo, então a iluminação
    muda conforme a vista.
-5. Mude *Light x, y, z* (por exemplo z = −300, atrás da cena: só a luz ambiente) e *ka*, *kd*, *ks*, *n*
-   (n grande concentra o brilho).
+5. Mude *Light x, y, z* (por exemplo z = −300, atrás da cena: só a luz ambiente), *Il* e *Ia* (as
+   intensidades da luz e da luz ambiente) e *ka*, *kd*, *ks*, *n* (n grande concentra o brilho).
 6. *Samples → 3D models → Sphere* e *Torus* (Clear world antes): o toro esconde a própria metade de trás;
    em *Perspective* a interpolação continua correta (corrigida pela perspectiva).
 7. Um polígono preenchido (*Add object* → *wireframe* + *Filled*) e qualquer objeto do módulo 1 também

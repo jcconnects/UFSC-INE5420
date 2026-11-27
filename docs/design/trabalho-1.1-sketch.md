@@ -27,6 +27,7 @@ coords do mundo (2D hoje → 3D no 1.7)
    → [clipping 2D]                       (1.4; curvas/superfícies 1.5+)
    → [transformada de viewport]          (1.1)
    → desenhar SÓ ponto/linha             (1.1, para sempre — exigência da spec)
+   → [RASTER: pixels no framebuffer]     (3.0, só nos modos raster: o SGI desenha cada pixel)
 ```
 
 Consequência de projeto: o controller **não** tem um método `render` monolítico. Tem uma **lista ordenada
@@ -62,7 +63,7 @@ Passar de 2D a 3D = inserir um item na lista + trocar o tipo de coordenada. Nada
 └───────────────▲───────────────────────────────────────────────┘
                 │ depende de
 ┌───────────────┴───────────────────────────────────────────────┐
-│  app/            (orquestração — sem Qt, sem pixels)            │
+│  app/            (orquestração — sem Qt; pixels só no RASTER)   │
 │    controller.py        estado + monta e roda o pipeline        │
 │    render_pipeline.py   lista ordenada de estágios (a espinha)  │
 │    rasterizer.py        estágio RASTER: comandos → pixels (3.0) │
@@ -345,9 +346,9 @@ Passar de 2D a 3D = inserir um item na lista + trocar o tipo de coordenada. Nada
 > até cada pixel, e um *shader* (callback) transforma os valores de um span em cores e, se quiser,
 > profundidades; com profundidades, o framebuffer aplica o **teste do Z-buffer** dos slides
 > (`z < zbuffer[x,y]` → escreve cor e z). **Phong:** `domain/lighting.py` — `Material(ka, kd, ks, n)` e
-> `phong(...)`, vetorizado por pixel: `I = Ia·ka + Il·[kd·(N·L) + ks·(R·V)ⁿ]`, `R = 2(N·L)N − L`, com
-> `Ia = Il = 1` (luz branca, sem atenuação); ambiente e difusa tomam a cor do objeto, o especular é o branco
-> da luz, e a luz atrás da face (`N·L ≤ 0`) deixa só a ambiente. Os testes conferem os números com a fórmula
+> `phong(...)`, vetorizado por pixel: `I = Ia·ka + Il·[kd·(N·L) + ks·(R·V)ⁿ]`, `R = 2(N·L)N − L`, com a
+> `Light` (posição, `Il`, `Ia`) branca e sem atenuação (`fatt = 1`); ambiente e difusa tomam a cor do objeto,
+> o especular é o branco da luz, e a luz atrás da face (`N·L ≤ 0`) deixa só a ambiente. Os testes conferem os números com a fórmula
 > calculada à parte. **Malha:** `objects.Mesh` (`ObjectType.MESH`): vértices + faces (índices,
 > anti-horário visto de fora), `triangles()` (leque por face), `vertex_normals()` (soma das normais das
 > faces, ponderadas pela área) e `to_segments()` = as arestas, cada aresta compartilhada uma vez. No `.obj`, um
@@ -364,11 +365,13 @@ Passar de 2D a 3D = inserir um item na lista + trocar o tipo de coordenada. Nada
 > de comandos num framebuffer limpo, conforme o `RenderMode`: `RASTER` (3.1: faces chapadas, sem
 > profundidade — vale a ordem de desenho), `ZBUFFER` (3.2: faces chapadas com o teste de profundidade) e
 > `PHONG` (3.3: faces iluminadas por pixel); pontos, retas e polígonos preenchidos vão para o framebuffer em
-> todos os modos raster, sem profundidade. `WIREFRAME` é o caminho do módulo 1, intocado. **Controller:**
-> `render_mode`, `light` (luz pontual fixa no mundo) e `material`, com setters; `render_frame(w, h, margem)`
-> devolve o framebuffer do subcanvas (uma `ViewportTransform` só dele). **GUI:** nos modos raster o
+> todos os modos raster, na ordem do display file, sem profundidade nem iluminação (o Z-buffer e o Phong
+> valem só para as faces das malhas). `WIREFRAME` é o caminho do módulo 1, intocado (e nele `render_frame`
+> rasteriza as malhas como arestas). **Controller:** `render_mode`, `light` (luz pontual fixa no mundo) e
+> `material`, com setters; `render_frame(w, h, margem)` devolve o framebuffer do subcanvas (uma
+> `ViewportTransform` só dele). **GUI:** nos modos raster o
 > `ViewportWidget` só exibe o framebuffer (`QImage` sobre o subcanvas) — nenhuma primitiva do Qt desenha a
-> cena; a sidebar ganhou a seção *Rendering* (modo, luz x/y/z, ka/kd/ks/n) e passou a rolar (já passava da
+> cena; a sidebar ganhou a seção *Rendering* (modo, luz x/y/z, Il/Ia, ka/kd/ks/n) e passou a rolar (já passava da
 > altura de muitas telas); o *Add object* não oferece `mesh` (malhas vêm do `.obj`). **Samples:**
 > `samples/3d/sphere.obj`, `torus.obj` e `zbuffer_scene.obj` (uma bola atravessando um bloco cujas faces têm
 > vértices próprios — arestas vivas no Phong), com faces orientadas para fora. **Desempenho:** ~30–100 ms por
@@ -487,7 +490,9 @@ Trocar 2D→3D = **inserir `PROJECT`** e alimentar o pipeline com coords 3D. O c
 existente não muda. Este arquivo é o coração do "sim, a arquitetura suporta 3D".
 
 ### `app/controller.py`
-Orquestra sem tocar em pixels. Estado: `DisplayFile` + `Window` (+ `Projection` a partir do 1.7).
+Orquestra sem tocar em pixels. Estado: `DisplayFile` + `Window` (+ `Projection` a partir do 1.7). No 3.0
+quem desenha os pixels é o estágio RASTER (`app/rasterizer.py`), num framebuffer do domínio;
+`render_frame(...)` só o devolve, com o modo, a luz e o material que o controller guarda.
 - `add_object(name, type, raw, attributes)` → parser → `GraphicObject` → display file.
 - `transform_object(name, matrix)` (1.2) → `transforms.apply`.
 - `pan/zoom/rotate_window(...)` → delega ao `Window`, invalida cache SCN.
@@ -496,7 +501,8 @@ Orquestra sem tocar em pixels. Estado: `DisplayFile` + `Window` (+ `Projection` 
 
 ## 6. Camada GUI (PyQt — só nas bordas)
 - `viewport_widget.py` — `paintEvent` pede `controller.render(...)` e desenha **só** `drawPoint`/`drawLine`.
-  Captura mouse/scroll → pan/zoom/rotate.
+  No 3.0, nos modos raster, pede `controller.render_frame(...)` e só exibe a imagem pronta (`drawImage`
+  sobre o subcanvas): nenhuma primitiva do Qt desenha a cena. Captura mouse/scroll → pan/zoom/rotate.
 - `object_dialog.py` — nome, tipo, coordenadas (`(x,y[,z]),...`), cor (1.2), arame/preenchido (1.4).
 - `transform_dialog.py` — lista de transformações a compor (1.2).
 - `main_window.py` — `QMainWindow` monta tudo.

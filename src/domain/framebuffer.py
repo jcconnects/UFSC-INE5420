@@ -133,7 +133,7 @@ class Framebuffer:
         varyings = left_varyings[row_index] + across[:, None] * (
             right_varyings - left_varyings
         )[row_index]
-        self._shade(xs, ys, *shader(varyings))
+        self._write(xs, ys, *shader(varyings))
 
     def fill_triangle(
         self, a: RasterVertex, b: RasterVertex, c: RasterVertex, shader: Shader
@@ -192,7 +192,7 @@ class Framebuffer:
         inside = (xs >= 0) & (xs < self.width) & (ys >= 0) & (ys < self.height)
         self.color[ys[inside], xs[inside]] = color
 
-    def _shade(
+    def _write(
         self,
         xs: np.ndarray,
         ys: np.ndarray,
