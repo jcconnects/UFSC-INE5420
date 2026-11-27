@@ -102,6 +102,9 @@ _SAMPLE_DEFAULT: dict[str, tuple[int, int, int]] = {
     # B-Spline surface and .obj curves (trabalho 1.10)
     "bspline_surface": (244, 164, 96),  # sandy-brown hill
     "curves": (200, 200, 200),       # light grey
+    # meshes for the raster modes (trabalho 3.0)
+    "sphere": (70, 130, 180),        # steel blue
+    "torus": (218, 165, 32),         # goldenrod
 }
 _OBJECT_COLORS: dict[str, tuple[int, int, int]] = {
     # house
@@ -123,6 +126,9 @@ _OBJECT_COLORS: dict[str, tuple[int, int, int]] = {
     # curves
     "bezier_wave": (30, 144, 255),   # dodger-blue Bézier
     "bspline_exercise": (255, 140, 0),  # dark-orange B-Spline
+    # zbuffer_scene
+    "ball": (220, 70, 60),           # tomato-red ball
+    "block": (70, 130, 200),         # blue block
 }
 # A collision-renamed object ("petal_1" -> "petal_1_2") should still match its
 # original palette entry. This strips exactly one trailing "_<digits>".
