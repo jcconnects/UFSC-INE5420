@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import math
 
-from .gaits import IDLE, Gait
+from .gaits import IDLE, RUN, WALK, Gait, leg_phases
 from .skeleton import HEEL, TOE, MatrixStack, build_biped, joint_frames, transform_point
 
 GRAVITY = 9.81  # m/s^2
 BLEND_TIME = 0.3  # seconds to cross-fade into a new gait
+STRIDE_TIME = 0.6  # seconds for the steps to lengthen from in place to full, or shorten back
+TURN_RATE = 360.0  # degrees per second the robot turns toward where it is steered
 ANKLES = {"left": "left_ankle", "right": "right_ankle"}
 SOLE = [(0.0, up, forward) for forward, up in (HEEL, TOE)]  # heel and toe in the ankle's frame
 
@@ -40,10 +42,14 @@ class Animator:
         self.x = self.z = 0.0  # pelvis over the ground, meters
         self.heading = 0.0  # degrees about +y; 0 faces +z
         self.speed = 0.0  # m/s along the heading
+        self.stride = 1.0  # how far the steps reach: 1 full, 0 in place
+        self._stride_target = 1.0
         self.pose = gait.pose(self.phase)
         self._from_pose = self.pose  # pose the cross-fade starts from
         self._blend = 1.0  # cross-fade progress, 1 = fully in the current gait
         self._takeoff: tuple[float, float] | None = None  # (phase, height) where the body left the ground
+        self._target_heading: float | None = None  # where steering points the robot
+        self._steered = gait  # the gait the controls ask for
         self._soles = self._soles_under_pelvis(self.pose)
         self.height = self._ground_height(self._soles)
 
@@ -53,6 +59,17 @@ class Animator:
             self.gait, self._from_pose, self._blend = gait, self.pose, 0.0
             if self._airborne():  # the landing pose changes: fly on from here toward it
                 self._takeoff = (self.phase, self.height)
+
+    def steer(self, heading: float | None, run: bool = False) -> None:
+        """Walk -- or run -- toward a heading (degrees), turning there at TURN_RATE; None stops."""
+        self._target_heading = heading
+        if heading is None:  # shorten the steps to a standstill; stand once they are in place
+            self._steered, self._stride_target = IDLE, 0.0
+            return
+        self._steered, self._stride_target = (RUN if run else WALK), 1.0
+        if self.gait is IDLE:
+            self.stride = 0.0  # set off from standing with steps in place, lengthening them
+        self.set_gait(self._steered)
 
     def turn(self, degrees: float) -> None:
         """Turn the heading, pivoting on the point of the feet on the ground; positive turns left."""
@@ -65,6 +82,13 @@ class Animator:
 
     def update(self, dt: float) -> None:
         """Advance the animation by dt seconds."""
+        if self._target_heading is not None:
+            error = (self._target_heading - self.heading + 180.0) % 360.0 - 180.0  # the short way round
+            self.turn(max(-TURN_RATE * dt, min(TURN_RATE * dt, error)))
+        if not all(leg < self.gait.duty_factor for leg in leg_phases(self.phase).values()):
+            # Only while at most one foot is down: two planted feet would have to disagree.
+            step = dt / STRIDE_TIME
+            self.stride = max(self.stride - step, min(self.stride + step, self._stride_target))
         last_phase = self.phase
         self.phase = (self.phase + dt / self.gait.period) % 1.0
         self._blend = min(1.0, self._blend + dt / BLEND_TIME)
@@ -87,6 +111,8 @@ class Animator:
         heading = math.radians(self.heading)
         self.x += step * math.sin(heading)
         self.z += step * math.cos(heading)
+        if self._steered is IDLE and self.stride == 0.0 and self.gait is not IDLE and not self._airborne():
+            self.set_gait(IDLE)  # the steps have shortened to nothing: stand
 
     def place(self, stack) -> None:
         """Put the pelvis where the body is, on any matrix stack (OpenGL's or MatrixStack)."""
@@ -100,7 +126,7 @@ class Animator:
         return self._foot_soles(self.pose, stack)
 
     def _pose_at(self, phase: float, blend: float) -> Pose:
-        target = self.gait.pose(phase)
+        target = self.gait.pose(phase, self.stride)
         weight = blend * blend * (3.0 - 2.0 * blend)  # smoothstep: ease in and out of the cross-fade
         return {joint: self._from_pose[joint] + (angle - self._from_pose[joint]) * weight for joint, angle in target.items()}
 

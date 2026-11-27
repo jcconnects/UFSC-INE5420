@@ -5,7 +5,7 @@ import math
 import pytest
 from pytest import approx
 
-from trabalho4.hierarchy.animator import Animator
+from trabalho4.hierarchy.animator import TURN_RATE, Animator
 from trabalho4.hierarchy.gaits import IDLE, RUN, WALK, leg_phases
 
 DT = 1 / 120
@@ -96,19 +96,10 @@ def test_a_foot_resting_on_the_ground_never_slides_through_a_gait_switch(before,
     robot = Animator(before)
     for _ in range(round(0.4 * before.period / DT)):
         robot.update(DT)
+
     robot.set_gait(after)
 
-    slid = {}  # how far each heel and toe slid while resting on the ground
-    for _ in range(round(1.0 / DT)):
-        was = robot.sole_points()
-        robot.update(DT)
-        now = robot.sole_points()
-        for side in was:
-            for corner, (old, new) in enumerate(zip(was[side], now[side])):
-                if old[1] < 1e-3 and new[1] < 1e-3:
-                    slid[side, corner] = slid.get((side, corner), 0.0) + math.dist(old[::2], new[::2])
-
-    assert max(slid.values()) < 0.01  # m, over the whole switch
+    assert _slide_on_the_ground(robot, 1.0) < 0.01  # m, over the whole switch
 
 
 def test_a_quarter_turn_left_walks_off_toward_the_robots_left():
@@ -153,6 +144,20 @@ def test_stopping_brings_the_robot_to_rest():
     assert robot.pose == approx(resting[3])
 
 
+def _slide_on_the_ground(robot, seconds):
+    """Farthest any heel or toe slides while resting on the ground, over the next seconds."""
+    slid = {}
+    for _ in range(round(seconds / DT)):
+        was = robot.sole_points()
+        robot.update(DT)
+        now = robot.sole_points()
+        for side in was:
+            for corner, (old, new) in enumerate(zip(was[side], now[side])):
+                if old[1] < 1e-3 and new[1] < 1e-3:
+                    slid[side, corner] = slid.get((side, corner), 0.0) + math.dist(old[::2], new[::2])
+    return max(slid.values(), default=0.0)
+
+
 def _lowest_foot_point(gait, strides):
     """Height of the lowest point of the feet, frame by frame."""
     return [min(point[1] for foot in robot.sole_points().values() for point in foot) for robot in _strided(gait, strides)]
@@ -171,3 +176,86 @@ def test_running_takes_flight_and_lands_without_sinking_into_the_ground():
     assert max(heights) > 0.01  # both feet clearly off the ground
     airborne = sum(height > 1e-6 for height in heights) / len(heights)
     assert airborne == approx(1 - 2 * RUN.duty_factor, abs=0.05)  # two flights per stride
+
+
+def test_steering_walks_toward_a_heading_and_letting_go_stops():
+    robot = Animator()
+
+    robot.steer(90.0)
+    for _ in range(round(1.0 / DT)):
+        robot.update(DT)
+    assert robot.gait is WALK
+    assert robot.heading == approx(90.0)
+    start_x, start_z = robot.x, robot.z
+    for _ in range(round(1.0 / DT)):
+        robot.update(DT)
+    assert robot.x - start_x > 0.8  # heading 90 faces +x
+    assert robot.z == approx(start_z, abs=1e-9)
+
+    robot.steer(None)
+    for _ in range(round(1.5 / DT)):
+        robot.update(DT)
+    assert robot.gait is IDLE
+    rest = (robot.x, robot.z)
+    for _ in range(round(0.5 / DT)):
+        robot.update(DT)
+    assert (robot.x, robot.z) == approx(rest)
+
+
+def test_steering_with_run_runs():
+    robot = Animator()
+
+    robot.steer(0.0, run=True)
+    for _ in range(round(1.0 / DT)):
+        robot.update(DT)
+
+    assert robot.gait is RUN
+    assert robot.speed > 2.5
+
+
+def test_the_robot_turns_toward_its_heading_the_short_way_at_a_limited_rate():
+    robot = Animator()
+
+    robot.steer(270.0)  # a quarter turn to the right
+    robot.update(DT)
+    assert robot.heading == approx(360.0 - TURN_RATE * DT)
+    for _ in range(round(1.0 / DT)):
+        robot.update(DT)
+    assert robot.heading == approx(270.0)
+
+
+def _travel(robot, seconds):
+    """Frame-by-frame distance along +z, and how far any foot on the ground slid meanwhile."""
+    steps, slid = [], 0.0
+    for _ in range(round(seconds / DT)):
+        z = robot.z
+        slid = max(slid, _slide_on_the_ground(robot, DT))
+        steps.append(robot.z - z)
+    return steps, slid
+
+
+@pytest.mark.parametrize("run", [False, True], ids=["walk", "run"])
+def test_letting_go_slows_the_steps_to_a_standstill_without_stepping_back(run):
+    robot = Animator()
+    robot.steer(0.0, run=run)
+    for _ in range(round(2.0 / DT)):
+        robot.update(DT)
+
+    robot.steer(None)
+    steps, slid = _travel(robot, 2.0)
+
+    assert sum(step for step in steps if step < 0) > -0.01  # m: no stepping back, a few mm of rocking at most
+    assert sum(steps) < 1.5  # m to come to a stop
+    assert slid < 0.01
+    assert robot.gait is IDLE and robot.speed == approx(0.0)
+
+
+def test_setting_off_from_standing_neither_steps_back_nor_slides():
+    robot = Animator()
+
+    robot.steer(0.0)
+    steps, slid = _travel(robot, 2.0)
+
+    assert sum(step for step in steps if step < 0) > -0.01
+    assert slid < 0.01
+    assert robot.speed == approx(WALK.stance_length / (WALK.duty_factor * WALK.period), rel=0.05)  # full pace
