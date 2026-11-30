@@ -170,3 +170,21 @@ def _largest_hip_step(commands):
 def test_changing_its_mind_in_the_middle_of_a_fade_never_snaps_the_pose(commands):
     assert _largest_hip_step(commands) < 6.0  # degrees a frame: a fade moves it 4 at most, the snaps were 17 to 31
 
+
+def _holding(left_hip):
+    """A capture standing still, the left hip turned by (x, y, z) degrees about X, Y and Z in turn."""
+    line = "0.0 90.0 0.0 0.0 90.0 0.0 {} {} {} 0.0 0.0 0.0".format(*left_hip)
+    return load_bvh(HEADER + "Frames: 20\nFrame Time: 0.1\n" + "\n".join([line] * 20) + "\n")
+
+
+def test_a_fade_turns_each_joint_the_short_way_however_the_captures_write_its_angles():
+    # (10, 0, 0) and (190, 180, 180) are one and the same turn of the hip, written two ways.
+    clips = {"idle": Clip("idle", _holding((10.0, 0.0, 0.0)), 5, 15), "walk": Clip("walk", _holding((190.0, 180.0, 180.0)), 5, 15)}
+    character = MocapAnimator(clips, WALK.skeleton())
+    foot = transform_point(joint_frames(character.skeleton, character.pose)["LeftUpLeg"], (0.0, -0.45, 0.0))
+
+    character.steer(0.0)  # fade from one capture into the other
+    for _ in range(30):
+        character.update(1 / 60)
+        moved = transform_point(joint_frames(character.skeleton, character.pose)["LeftUpLeg"], (0.0, -0.45, 0.0))
+        assert moved == approx(foot, abs=1e-6)  # the leg holds still: nothing to blend

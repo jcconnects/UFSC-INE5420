@@ -7,7 +7,8 @@ far to the side of it and how high (kept, so the captured body still sways and
 bobs). The captured body is turned so that line becomes the character's
 forward. A looping clip has no seam: over its last few frames it blends into
 the same moment one cycle earlier in the capture, which leads straight back
-into its first frame.
+into its first frame. Blends turn each joint along the shortest arc, however
+the captures happen to write its angles.
 
 `MocapAnimator` steers a captured character the way `Animator` steers the
 procedural robot -- same `steer`, `jump`, `update` and `place` -- cross-fading
@@ -23,7 +24,8 @@ import math
 from dataclasses import dataclass
 
 from .bvh import Motion
-from .skeleton import Joint, MatrixStack, Vec3, joint_frames, transform_point
+from .rotation import blend_angles
+from .skeleton import Joint, MatrixStack, Vec3, joint_frames, joints, transform_point
 
 BLEND_TIME = 0.3  # seconds to cross-fade into a new clip
 TURN_RATE = 360.0  # degrees per second the character turns toward where it is steered
@@ -33,6 +35,7 @@ OFF_THE_GROUND = 0.06  # m: a body whose lowest joint is higher is in the air (a
 FEET = ("LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot")  # joints a turn can pivot on
 
 Pose = dict[str, float]
+Channels = list[tuple[list[str], list[Vec3]]]  # each captured joint: its links in the order they turn, their axes
 
 
 @dataclass(frozen=True)
@@ -79,6 +82,7 @@ class Clip:
         self._lateral = [(x - origin[0]) * fz - (z - origin[2]) * fx for x, _, z in roots]  # left = up x forward
         self._height = [y for _, y, _ in roots]
         skeleton = motion.skeleton()
+        self._channels = _channels(skeleton)
         self._airborne = [y + _lowest_joint(skeleton, pose) > OFF_THE_GROUND for (_, y, _), pose in zip(roots, self._poses)]
 
     def sample(self, time: float) -> Sample:
@@ -89,7 +93,7 @@ class Clip:
         seam_start = self.duration - self._seam * self.frame_time
         if self._seam and t > seam_start:
             weight = _smoothstep((t - seam_start) / (self._seam * self.frame_time))
-            return _mix(here, self._at(frame - self.length), weight)  # the same moment a cycle earlier
+            return _mix(here, self._at(frame - self.length), weight, self._channels)  # the same moment a cycle earlier
         return here
 
     def airborne(self, time: float) -> bool:
@@ -118,6 +122,7 @@ class MocapAnimator:
 
     def __init__(self, clips: dict[str, Clip], skeleton: Joint) -> None:
         self.skeleton = skeleton
+        self._channels = _channels(skeleton)
         self.clips = clips
         self.gait = clips["idle"]
         self.x = self.z = 0.0  # m over the ground
@@ -166,7 +171,7 @@ class MocapAnimator:
             clip, time = self._fading
             self._fading = (clip, time + dt)
             weight = _smoothstep(self._blend)
-            sample = _mix(clip.sample(time + dt), sample, weight)
+            sample = _mix(clip.sample(time + dt), sample, weight, self._channels)
             facing = _lerp_angle(clip.facing, facing, weight)
         self._show(sample, facing)
         if not self.gait.loop and self.gait.airborne(self._time):
@@ -225,9 +230,25 @@ def _hips_forward(motion: Motion, pose: Pose) -> tuple[float, float]:
     return -lz, lx  # left x up
 
 
-def _mix(a: Sample, b: Sample, weight: float) -> Sample:
+def _channels(skeleton: Joint) -> Channels:
+    """Each captured joint's rotation channels: its links, in the order they turn, and their axes."""
+    grouped: dict[str, tuple[list[str], list[Vec3]]] = {}
+    for link in joints(skeleton):
+        links, axes = grouped.setdefault(link.name.split(":")[0], ([], []))
+        links.append(link.name)
+        axes.append(link.axis)
+    return list(grouped.values())
+
+
+def _mix(a: Sample, b: Sample, weight: float, channels: Channels) -> Sample:
+    pose: Pose = {}
+    for links, axes in channels:
+        if len(links) == 3:  # a whole orientation: blend it along the shortest arc
+            pose.update(zip(links, blend_angles([a.pose[link] for link in links], [b.pose[link] for link in links], axes, weight)))
+        else:
+            pose.update((link, _lerp_angle(a.pose[link], b.pose[link], weight)) for link in links)
     return Sample(
-        pose={joint: _lerp_angle(angle, b.pose[joint], weight) for joint, angle in a.pose.items()},
+        pose=pose,
         lateral=a.lateral + (b.lateral - a.lateral) * weight,
         height=a.height + (b.height - a.height) * weight,
         speed=a.speed + (b.speed - a.speed) * weight,
