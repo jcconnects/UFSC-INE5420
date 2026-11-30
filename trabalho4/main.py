@@ -1,4 +1,7 @@
-"""Trabalho 4.0: a biped robot walking, running and jumping, as a hierarchical model.
+"""Trabalho 4.0: a biped walking, running and jumping, as a hierarchical model.
+
+Two characters: a fisherman modeled in Blender and moved by the class's motion
+captures, and the procedural robot; C switches between them.
 
 Run from the repository root:
 
@@ -21,7 +24,9 @@ from PyQt6.QtWidgets import QApplication, QMainWindow
 
 from .game import Game
 from .gl_view import RobotView
+from .fisherman import load_fisherman
 from .hierarchy.animator import Animator
+from .hierarchy.mocap import MocapAnimator
 
 # Direction keys, as (forward, right) on the screen: forward runs into it.
 MOVE_KEYS = {
@@ -31,7 +36,7 @@ MOVE_KEYS = {
     Qt.Key.Key_D: (0, 1), Qt.Key.Key_Right: (0, 1),
 }
 MAX_FRAME_TIME = 0.05  # seconds; a stalled frame must not fling the robot forward
-HELP = "[W A S D / arrows] walk  [+Shift] run  [Space] jump  [R] new round  [drag] orbit  [wheel] zoom"
+HELP = "[W A S D / arrows] walk  [+Shift] run  [Space] jump  [C] fisherman/robot  [R] new round  [drag] orbit  [wheel] zoom"
 
 
 class MainWindow(QMainWindow):
@@ -40,9 +45,11 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("Trabalho 4.0 - Biped robot (hierarchical model)")
-        self.animator = Animator()
+        self.robot = Animator()
+        self.fisherman, parts = load_fisherman()
+        self.animator: Animator | MocapAnimator = self.fisherman
         self.game = Game()
-        self.view = RobotView(self.animator, self.game)
+        self.view = RobotView(self.animator, self.game, parts)
         self.setCentralWidget(self.view)
         self.resize(1100, 750)
         self._held: set[int] = set()  # keys down right now
@@ -64,7 +71,8 @@ class MainWindow(QMainWindow):
         score = f"crystals {game.score}/{len(game.crystals)}  {game.time:5.1f} s"
         if game.won:
             score += "  ALL COLLECTED!"
-        self.statusBar().showMessage(f"{score}     {self.animator.gait.name} {self.animator.speed:4.1f} m/s     {HELP}")
+        who = "fisherman (mocap)" if self.animator is self.fisherman else "robot (procedural)"
+        self.statusBar().showMessage(f"{score}     {who}: {self.animator.gait.name} {self.animator.speed:4.1f} m/s     {HELP}")
 
     def _steer(self) -> None:
         """Point the robot where the held direction keys say, relative to the camera; none held stops it."""
@@ -82,6 +90,10 @@ class MainWindow(QMainWindow):
             return
         if event.key() == Qt.Key.Key_Space:
             self.animator.jump()
+        elif event.key() == Qt.Key.Key_C:
+            other = self.robot if self.animator is self.fisherman else self.fisherman
+            other.x, other.z, other.heading = self.animator.x, self.animator.z, self.animator.heading
+            self.animator = self.view.animator = other
         elif event.key() == Qt.Key.Key_R:
             self.game = self.view.game = Game()
         self._held.add(event.key())

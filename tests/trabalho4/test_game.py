@@ -3,6 +3,7 @@
 from pytest import approx
 
 from trabalho4.game import COURTYARD, Crystal, Game
+from trabalho4.fisherman import load_fisherman
 from trabalho4.hierarchy.animator import Animator
 
 DT = 1 / 120
@@ -50,3 +51,15 @@ def test_the_courtyard_walls_keep_the_robot_in():
     _run(robot, game, 8.0)
 
     assert robot.z < COURTYARD
+
+
+def test_the_motion_captured_fisherman_reaches_a_high_crystal_only_by_jumping():
+    fisherman, _ = load_fisherman()
+    game = Game([Crystal(0.0, 2.1, 0.0)])
+
+    _run(fisherman, game, 1.0)
+    assert game.score == 0
+
+    fisherman.jump()
+    _run(fisherman, game, 2.5)
+    assert game.score == 1

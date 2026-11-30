@@ -1,4 +1,4 @@
-"""OpenGL view of the biped in a fortress courtyard (fixed-function pipeline).
+"""OpenGL view of the character in a fortress courtyard (fixed-function pipeline).
 
 The robot is drawn by the skeleton's matrix-stack traversal run on OpenGL's own
 modelview stack: every joint is glPushMatrix, glTranslate to the joint,
@@ -28,6 +28,7 @@ from OpenGL.GL import (
     GL_LIGHTING,
     GL_MODELVIEW,
     GL_NORMALIZE,
+    GL_POLYGON,
     GL_POSITION,
     GL_PROJECTION,
     GL_QUADS,
@@ -61,6 +62,8 @@ from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 
 from .game import COURTYARD, Game
 from .hierarchy.animator import Animator
+from .hierarchy.mocap import MocapAnimator
+from .hierarchy.parts import Face
 from .hierarchy.skeleton import Joint, traverse
 
 # skeleton.traverse's stack interface, backed by OpenGL's modelview stack.
@@ -90,10 +93,14 @@ CUBE_FACES = (
 class RobotView(QOpenGLWidget):
     """Draws the robot and the game's crystals on a checkered floor; drag to orbit, wheel to zoom."""
 
-    def __init__(self, animator: Animator, game: Game, parent=None) -> None:
+    def __init__(
+        self, animator: Animator | MocapAnimator, game: Game, parts: dict[str, list[Face]] | None = None, parent=None
+    ) -> None:
         super().__init__(parent)
         self.animator = animator
         self.game = game
+        self.parts = parts or {}  # mesh pieces per joint name; joints without any are drawn as boxes
+        self._part_lists: dict[str, tuple[int, int]] = {}
         self.yaw, self.pitch, self.distance = 35.0, 12.0, 4.2  # camera orbit around the robot
         self._last_mouse = None
         self._cube = self._floor = self._fortress = 0
@@ -112,6 +119,11 @@ class RobotView(QOpenGLWidget):
         self._cube = _compile(_draw_unit_cube)
         self._floor = _compile(_draw_floor)
         self._fortress = _compile(_draw_fortress)
+        # Each part twice: in its colors, and bare for the shadow, which has a color of its own.
+        self._part_lists = {
+            joint: (_compile(lambda f=faces: _draw_faces(f, colored=True)), _compile(lambda f=faces: _draw_faces(f, colored=False)))
+            for joint, faces in self.parts.items()
+        }
 
     def resizeGL(self, width: int, height: int) -> None:
         glMatrixMode(GL_PROJECTION)
@@ -173,7 +185,15 @@ class RobotView(QOpenGLWidget):
         glPopMatrix()
 
     def _draw_part(self, joint: Joint) -> None:
-        """Draw a joint's box in the joint's frame, which the traversal has just set up."""
+        """Draw a joint's mesh piece, or its box, in the joint's frame, which the traversal has just set up."""
+        lists = self._part_lists.get(joint.name)
+        if lists:
+            if self._shadow_pass:
+                glColor3f(*SHADOW)
+            glCallList(lists[1] if self._shadow_pass else lists[0])
+            return
+        if not any(joint.size):
+            return
         glPushMatrix()
         glTranslatef(*joint.center)
         glScalef(*joint.size)
@@ -228,6 +248,17 @@ def _compile(draw) -> int:
     draw()
     glEndList()
     return display_list
+
+
+def _draw_faces(faces: list[Face], colored: bool) -> None:
+    for face in faces:
+        if colored:
+            glColor3f(*face.color)
+        glNormal3f(*face.normal)
+        glBegin(GL_POLYGON)
+        for vertex in face.vertices:
+            glVertex3f(*vertex)
+        glEnd()
 
 
 def _draw_unit_cube() -> None:
