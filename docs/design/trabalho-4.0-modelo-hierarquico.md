@@ -180,7 +180,8 @@ A cada quadro (`update(dt)`): avança a fase, calcula a pose da marcha e posicio
   mudam o tamanho do passo, não a marcha: ao partir, os passos começam no lugar e se alongam em 0,6 s; ao
   parar, encurtam até zero e só então o robô fica de pé. O passo só muda com no máximo um pé no chão —
   com os dois apoiados, os dois teriam de concordar. Parar leva ~0,4 m andando e ~0,9 m correndo.
-- **Pulo.** `jump()` só vale com um pé no chão: um cross-fade rápido (0,12 s, para não engolir o
+- **Pulo.** `jump()` precisa de um pé no chão para impulsionar: pedido no ar, entre duas passadas da
+  corrida, espera o próximo toque do pé. Um cross-fade rápido (0,12 s, para não engolir o
   agachamento) leva à marcha de pulo, que roda um ciclo e devolve o robô ao que a direção pedir —
   andar, correr ou ficar parado — começando com os passos no lugar. Os pés ficam cravados no
   agachamento, mas no ar o corpo voa à velocidade que tinha ao pular: correndo, é um salto em distância
@@ -234,8 +235,12 @@ diferença RMS dos ângulos):
 | Parado | Cycle_Idle | 90–153 | 2,5 s | ~0 | 1,3° |
 | Andar | Cycle_WalkInit | 70–125 | 2,2 s (2 passadas) | 1,46 m/s | 4,5° |
 | Correr | Cycle_Walk_Turn001 | 123–143 | 0,8 s (1 passada) | 3,28 m/s | 6,4° |
-| Pular (parado) | Jump | 342–400 (uma vez) | 2,3 s | — | quadril 0,70 → 1,36 m |
-| Salto correndo | Jump | 194–224 (uma vez) | 1,2 s | ~2,8 m/s | 0,44 s no ar, 1,24 m de voo |
+| Pular | Jump | 352–400 (uma vez) | 1,9 s | — | quadril 0,70 → 1,36 m, 0,52 s no ar |
+
+A captura de pulo tem também dois saltos correndo (no ar nos quadros 206–216 e 602–611), mas sobem pouco
+(quadril a 1,16 m) e não alcançam os cristais altos. Por isso o pulo em movimento é o salto parado,
+mais alto, com a velocidade da corrida somada enquanto o corpo está no ar, como no robô. O trecho
+começa no agachamento: os 0,4 s de balanço antes dele atrasariam a decolagem.
 
 **Reprodução** (`mocap.py`). Um trecho interpola entre quadros. O movimento da raiz é separado em três: o
 avanço ao longo da linha de deslocamento do trecho vira velocidade (o personagem anda para onde o jogador
@@ -243,8 +248,10 @@ mandar, à velocidade que o ator tinha), o desvio lateral e a altura ficam (o co
 O corpo capturado é girado para que essa linha seja a frente do personagem. Laços não têm emenda: nos
 últimos 8 quadros o trecho mistura-se com o mesmo instante um ciclo antes na captura, que leva direto ao
 primeiro quadro. `MocapAnimator` tem a mesma interface do `Animator` do robô (`steer`, `jump`, `update`,
-`place`): troca de trecho com cross-fade de 0,3 s; o pulo toca uma vez e devolve à marcha pedida — parado,
-o pulo no lugar; andando ou correndo, o salto correndo capturado, que voa à frente. Virar pivota o corpo
+`place`): troca de trecho com cross-fade de 0,3 s; o pulo toca uma vez e devolve à marcha pedida. Cada
+trecho marca, quadro a quadro, quando o corpo está no ar (a junta mais baixa a mais de 6 cm do chão); no
+pulo, só nesses quadros o personagem segue à velocidade que tinha ao pular, então freia no agachamento e
+voa à frente, sem os pés deslizarem no chão. Virar pivota o corpo
 sobre a junta de pé que está no chão (a mais baixa): numa curva de 90° andando, o pé apoiado desliza
 3 cm no total, o mesmo que a própria captura em linha reta (girando em torno da pelve eram 44 cm).
 
@@ -292,16 +299,17 @@ para o pescador, combinadas antes de começar:
    (um salto tem o mesmo tamanho em qualquer taxa de quadros) e sem o pé no chão deslizar; virar
    pivotando no pé apoiado; parar; direção (andar e correr para um rumo, girar pelo lado mais curto a
    velocidade limitada); partir e parar sem passo para trás nem pé arrastado; pulo (tempo no ar, altura,
-   pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar; correndo, voa mais de 1 m); um
-   quadro de tempo zero não muda nada.
+   pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar; correndo, voa mais de 1 m e sai
+   apertado em qualquer instante da passada); um quadro de tempo zero não muda nada.
 4. **Jogo** (`Game`): andar até um cristal o pega; o alto só com pulo, também para o pescador com o pulo
-   capturado; o relógio para quando todos foram pegos; as muralhas seguram o personagem.
+   capturado; pulando correndo, os dois personagens pegam o cristal alto; o relógio para quando todos
+   foram pegos; as muralhas seguram o personagem.
 5. **BVH** (`load_bvh`): hierarquia sem o prefixo e quadros; a raiz move e gira os filhos, em metros;
    rotações na ordem dos canais.
 6. **Reprodução** (`Clip`, `MocapAnimator`): velocidade e linha de deslocamento tiradas da raiz; laço sem
    emenda mesmo quando o fim difere do início; o personagem anda para o rumo pedido à velocidade do
-   trecho; o pulo toca uma vez e devolve à marcha pedida; em movimento o pulo vira salto correndo,
-   parado é no lugar; o pescador vira em torno do pé apoiado.
+   trecho; o pulo toca uma vez e devolve à marcha pedida; em movimento o pulo leva a velocidade de antes
+   só enquanto o corpo está no ar; o pescador vira em torno do pé apoiado.
 7. **Peças** (`load_parts`): faces agrupadas por junta, com cor e normal; toda peça do pescador pendura-se
    numa junta do esqueleto capturado.
 
@@ -314,8 +322,9 @@ A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 - Parar ainda balança o corpo alguns milímetros para trás enquanto os pés rolam marchando no lugar.
 - Pescador: as peças são rígidas, presas aos ossos (sem pele que deforma), então as articulações mostram
   as emendas. As trocas de trecho misturam ângulos de Euler (aproximação boa para 0,3 s), e durante a
-  mistura um pé pode escorregar. A corrida repete uma passada só (ver acima). O salto correndo sobe pouco
-  (quadril a 1,16 m): os cristais altos pedem o pulo parado.
+  mistura um pé pode escorregar. A corrida repete uma passada só (ver acima). Pular em movimento freia o
+  pescador no agachamento antes de voar, como o robô: o salto correndo capturado não chega aos cristais
+  altos.
 - Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé. O robô se apoia no pé
   que estiver no chão, que pode não ser o pé de apoio da nova marcha: esse fica no ar (até ~8 cm no meio
   da troca) e só pousa quando a mistura termina. O pé que começa a se erguer ainda raspa no chão até

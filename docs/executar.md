@@ -201,10 +201,10 @@ Roteiro rápido:
 
 1. O **pescador** abre parado, respirando como o ator da captura. Ande (**W**), corra (**Shift**) e pule
    (**Espaço**): cada marcha é um trecho da captura de movimentos, em laço sem emenda (o andar tem duas
-   passadas), e o personagem desloca-se com a velocidade que o ator tinha na captura. Pular andando ou
-   correndo faz o salto correndo capturado, que voa à frente; parado, o pulo é no lugar e mais alto — o
-   que alcança os cristais azuis. Nas curvas ele gira sobre o pé apoiado. As peças do modelo do Blender seguem os
-   ossos do esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes
+   passadas), e o personagem desloca-se com a velocidade que o ator tinha na captura. O pulo é o salto
+   parado capturado, alto o bastante para os cristais azuis; andando ou correndo, ele freia no
+   agachamento e voa à frente à velocidade que tinha, como o robô. Nas curvas ele gira sobre o pé
+   apoiado. As peças do modelo do Blender seguem os ossos do esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes
    descrevem o robô.
 2. Robô parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
    pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
@@ -221,7 +221,8 @@ Roteiro rápido:
 7. **Espaço**: salto com os dois pés — agacha com os braços para trás, impulsiona na ponta dos pés
    balançando os braços para cima, voa ~0,5 s (o quadril sobe ~35 cm, joelhos encolhidos), pousa
    amortecendo e volta ao que as teclas pedem. Correndo, o mesmo pulo vira salto em distância: no ar o
-   corpo segue à velocidade da corrida (~1,8 m de voo).
+   corpo segue à velocidade da corrida (~1,8 m de voo). Apertado no ar, entre duas passadas da corrida,
+   o pulo sai no próximo toque do pé.
 8. **Jogo:** o pátio é cercado por muralhas com ameias, guaritas nos cantos e um portão, no estilo das
    fortalezas coloniais da Ilha (a fortaleza também é montada com a pilha de matrizes: uma muralha com sua
    guarita, girada quatro vezes). Há 12 cristais: os 8 dourados, na altura da cintura, se pegam andando ou
