@@ -201,11 +201,13 @@ Roteiro rápido:
 
 1. O **pescador** abre parado, respirando como o ator da captura. Ande (**W**), corra (**Shift**) e pule
    (**Espaço**): cada marcha é um trecho da captura de movimentos, em laço sem emenda (o andar tem duas
-   passadas), e o personagem desloca-se com a velocidade que o ator tinha na captura. O pulo é o salto
-   parado capturado, alto o bastante para os cristais azuis; andando ou correndo, ele freia no
-   agachamento e voa à frente à velocidade que tinha, como o robô. Nas curvas ele gira sobre o pé
-   apoiado; trocar de direção ou de marcha no meio de uma transição continua de onde ela está. As peças do modelo do Blender seguem os ossos do esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes
-   descrevem o robô.
+   passadas), e o personagem desloca-se com a velocidade que o ator tinha na captura. Parado, o pulo é
+   um salto com giro: uma volta inteira no ar, e ele fica virado para onde pousou. Andando ou correndo,
+   é um salto reto: ele freia no agachamento e voa à frente à velocidade que tinha, como o robô. Os dois
+   alcançam os cristais azuis. Nas curvas ele gira sobre o pé apoiado; trocar de direção ou de marcha no
+   meio de uma transição continua de onde ela está. As peças do modelo do Blender seguem os ossos do
+   esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes descrevem o
+   robô.
 2. Robô parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
    pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
 3. Segure **W** (andar, ~1,1 m/s): os passos começam no lugar e se alongam; o pé de apoio fica cravado

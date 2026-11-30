@@ -236,13 +236,15 @@ diferença RMS dos ângulos):
 | Parado | Cycle_Idle | 90–153 | 2,5 s | ~0 | 1,3° |
 | Andar | Cycle_WalkInit | 70–125 | 2,2 s (2 passadas) | 1,46 m/s | 4,5° |
 | Correr | Cycle_Walk_Turn001 | 123–143 | 0,8 s (1 passada) | 3,28 m/s | 6,4° |
-| Pular | Jump | 310–344 (uma vez) | 1,4 s | — | quadril 0,69 → 1,38 m, 0,52 s no ar |
+| Pular em movimento | Jump | 310–344 (uma vez) | 1,4 s | — | reto: quadril 0,69 → 1,38 m, 0,52 s no ar |
+| Pular parado | Jump | 352–400 (uma vez) | 1,9 s | — | com giro: uma volta inteira no ar, pousa virado 79° |
 
 A captura de pulo tem também dois saltos correndo (no ar nos quadros 206–216 e 602–611), mas sobem pouco
-(quadril a 1,16 m) e não alcançam os cristais altos. Por isso o pulo em movimento é o salto parado,
-mais alto, com a velocidade da corrida somada enquanto o corpo está no ar, como no robô. Dos dois
-saltos parados da captura, este sobe reto; o outro (no ar nos quadros 364–376) dá uma volta inteira no
-ar e pousa ~80° fora do rumo.
+(quadril a 1,16 m) e não alcançam os cristais altos. Por isso o pulo em movimento é um salto parado,
+mais alto, com a velocidade da corrida somada enquanto o corpo está no ar, como no robô: o que sobe
+reto. Parado, o pescador pula com o outro, que dá uma volta inteira no ar e pousa virado 79°; ao fim do
+trecho ele passa a olhar para onde pousou. O rumo e a frente do corpo capturado giram juntos, então
+nada se mexe na tela, e a transição seguinte não o desvira.
 
 **Reprodução** (`mocap.py`). Um trecho interpola entre quadros. O movimento da raiz é separado em três: o
 avanço ao longo da linha de deslocamento do trecho vira velocidade (o personagem anda para onde o jogador
@@ -253,12 +255,14 @@ primeiro quadro. `MocapAnimator` tem a mesma interface do `Animator` do robô (`
 `place`): troca de trecho com cross-fade de 0,3 s; o pulo toca uma vez e devolve à marcha pedida. Mudar
 de ideia no meio de um cross-fade (soltar uma tecla e apertar outra, teclas opostas, um toque de Shift)
 parte do que está na tela: voltar à marcha que ainda está sumindo a retoma de onde ela está, sem
-recomeçar a passada; ir a uma terceira parte da pose da tela, parada, como faz o robô. As misturas
-giram cada junta pelo arco mais curto (`rotation.py`): cada junta vira um quatérnio, os dois se misturam
+recomeçar a passada; ir a uma terceira parte da pose da tela, parada, como faz o robô. As misturas —
+entre dois quadros da captura, na emenda do laço e de um trecho para outro — giram cada junta pelo arco
+mais curto (`rotation.py`): cada junta vira um quatérnio, os dois se misturam
 por slerp e o resultado volta a ângulos nos mesmos eixos. Misturar ângulo por ângulo falhava porque a
 mesma orientação tem dois jeitos de escrever os ângulos e as capturas nem sempre usam o mesmo: o
 antebraço da corrida está escrito (107°, −101°, 136°) e o do andar (−12°, −21°, 3°), e no meio da mistura
-a mão dava um salto de 40–60 cm num quadro. Cada
+a mão dava um salto de 40–60 cm num quadro. Entre dois quadros o problema aparecia no pulo com giro: a
+volta do quadril passa pelo travamento de eixos (Y = −90°) e os pés davam um tranco de 19 cm. Cada
 trecho marca, quadro a quadro, quando o corpo está no ar (a junta mais baixa a mais de 6 cm do chão); no
 pulo, só nesses quadros o personagem segue à velocidade que tinha ao pular, então freia no agachamento e
 voa à frente, sem os pés deslizarem no chão. Virar pivota o corpo
@@ -321,7 +325,9 @@ para o pescador, combinadas antes de começar:
    trecho; o pulo toca uma vez e devolve à marcha pedida; em movimento o pulo leva a velocidade de antes
    só enquanto o corpo está no ar; o pescador vira em torno do pé apoiado; mudar de ideia no meio de um
    cross-fade não dá salto na pose; a mistura gira cada junta pelo caminho mais curto, mesmo com os
-   ângulos das duas capturas escritos de jeitos diferentes.
+   ângulos das duas capturas escritos de jeitos diferentes, e também entre dois quadros da captura;
+   parado, o pulo é o giro, e depois dele o personagem fica virado para onde pousou, sem desvirar nem
+   sair do lugar.
 7. **Peças** (`load_parts`): faces agrupadas por junta, com cor e normal; toda peça do pescador pendura-se
    numa junta do esqueleto capturado.
 
@@ -334,10 +340,10 @@ A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 - Parar ainda balança o corpo alguns milímetros para trás enquanto os pés rolam marchando no lugar.
 - Pescador: as peças são rígidas, presas aos ossos (sem pele que deforma), então as articulações mostram
   as emendas. As trocas de trecho misturam as orientações das juntas, não as posições dos pés: durante a
-  mistura um pé pode escorregar. Entre dois quadros de um mesmo trecho a interpolação ainda é ângulo por
-  ângulo (quadros vizinhos são parecidos; por isso o pulo usado não passa pelo travamento de eixos). A corrida repete uma passada só (ver acima). Pular em movimento freia o
+  mistura um pé pode escorregar. A corrida repete uma passada só (ver acima). Pular em movimento freia o
   pescador no agachamento antes de voar, como o robô: o salto correndo capturado não chega aos cristais
-  altos.
+  altos. Começado, o pulo vai até o fim: 1,4 s em movimento, 1,9 s o giro, que termina com ele se
+  assentando depois de pousar.
 - Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé. O robô se apoia no pé
   que estiver no chão, que pode não ser o pé de apoio da nova marcha: esse fica no ar (até ~8 cm no meio
   da troca) e só pousa quando a mistura termina. O pé que começa a se erguer ainda raspa no chão até
