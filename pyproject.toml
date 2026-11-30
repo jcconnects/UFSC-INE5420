@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Sistema Gráfico Interativo — INE5420 Computação Gráfica (UFSC)"
 requires-python = ">=3.11"
 dependencies = [
+    "pyopengl>=3.1.10",
     "PyQt6>=6.6",
 ]
 
@@ -18,6 +19,6 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# Tests import the domain/app packages from src/ directly.
-pythonpath = ["src"]
+# Tests import the SGI packages from src/ and trabalho4/ from the repo root.
+pythonpath = ["src", "."]
 testpaths = ["tests"]

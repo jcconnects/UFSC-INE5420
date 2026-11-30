@@ -60,8 +60,9 @@ Plano de ensino: https://programas-planos.inf.ufsc.br/planos/5297
 Requer [uv](https://docs.astral.sh/uv/) (ele instala Python e dependências sozinho).
 
 ```bash
-uv run python src/main.py   # abre a GUI do SGI
-uv run pytest               # roda os testes do núcleo
+uv run python src/main.py         # abre a GUI do SGI
+uv run python -m trabalho4.main   # Trabalho 4.0: pescador (MoCap + Blender) e robô andando, correndo e pulando (OpenGL)
+uv run pytest                     # roda os testes do núcleo
 ```
 
 Guia detalhado (interface, formato de coordenadas, notas de ambiente): [`docs/executar.md`](docs/executar.md).
