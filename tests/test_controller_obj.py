@@ -56,12 +56,17 @@ def test_every_sample_loads_and_renders():
 
 
 @pytest.mark.skipif(not (_SAMPLES / "3d").is_dir(), reason="samples/3d not present")
-def test_3d_models_load_as_object3d_wireframes():
-    expected_edges = {"cube": 12, "pyramid": 8, "parallelepiped": 12}
-    for stem, edges in expected_edges.items():
+def test_3d_models_load_as_wireframes_or_meshes():
+    # The cube is written with faces, so since trabalho 3.0 it is a mesh.
+    expected = {
+        "cube": (ObjectType.MESH, 12),
+        "pyramid": (ObjectType.OBJECT3D, 8),
+        "parallelepiped": (ObjectType.OBJECT3D, 12),
+    }
+    for stem, (object_type, edges) in expected.items():
         objects = Controller().load_obj(str(_SAMPLES / "3d" / f"{stem}.obj"))
-        assert [o.type for o in objects] == [ObjectType.OBJECT3D], stem
-        assert len(objects[0].segments) == edges, stem
+        assert [o.type for o in objects] == [object_type], stem
+        assert len(objects[0].to_segments()) == edges, stem
 
 
 @pytest.mark.skipif(not (_SAMPLES / "3d").is_dir(), reason="samples/3d not present")

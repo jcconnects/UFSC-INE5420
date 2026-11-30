@@ -1,6 +1,6 @@
 # Trabalho 3.0 - Pixel Shading
 
-Vencimento: domingo, 20 dez. 2026, 09:41
+Vencimento: segunda-feira, 30 nov. 2026, 12:00 (Moodle; defesa em 01/12 ou 03/12)
 
 ---
 

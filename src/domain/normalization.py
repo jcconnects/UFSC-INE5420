@@ -75,6 +75,19 @@ def map_to_scn(matrix: list[list[float]], point: Point) -> Point | None:
     return _divide(vector)
 
 
+def map_to_scn_with_w(matrix: list[list[float]], point: Point) -> tuple[Point, float] | None:
+    """map_to_scn, plus the point's W: 1 in parallel, its depth over d in perspective.
+
+    The raster stage (trabalho 3.0) interpolates values across a triangle in
+    screen space; in perspective that is only correct for value/W and 1/W, so
+    it needs each vertex's W.
+    """
+    vector = _homogeneous(matrix, point)
+    if not in_front(vector):
+        return None
+    return _divide(vector), vector[-1]
+
+
 def map_segment_to_scn(
     matrix: list[list[float]], start: Point, end: Point
 ) -> tuple[Point, Point] | None:

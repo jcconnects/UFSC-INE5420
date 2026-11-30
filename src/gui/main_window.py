@@ -5,7 +5,9 @@ Blender references from the spec: pan, scroll-zoom, add object, (trabalho 1.2)
 transform the selected object, (trabalho 1.7) navigate the window in 3D --
 rotate it about its own axes (roll/pitch/yaw) and reset the view -- and
 (trabalho 1.8) pick the projection, moving the perspective's center of
-projection from wide-angle to telephoto.
+projection from wide-angle to telephoto, and (trabalho 3.0) pick the render
+mode -- wireframe or one of the raster modes -- with Phong's light and
+material.
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -29,14 +33,18 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QScrollArea,
     QSlider,
     QVBoxLayout,
     QWidget,
 )
 
 from app.controller import Controller
+from app.rasterizer import RenderMode
 from app.transform_request import build_matrix
 from domain.clipping import LineClipper
+from domain.geometry import Point
+from domain.lighting import Light, Material
 from domain.objects import ObjectType
 from domain.projection import ParallelProjection, PerspectiveProjection
 from domain.window import WindowAxis
@@ -94,6 +102,9 @@ _SAMPLE_DEFAULT: dict[str, tuple[int, int, int]] = {
     # B-Spline surface and .obj curves (trabalho 1.10)
     "bspline_surface": (244, 164, 96),  # sandy-brown hill
     "curves": (200, 200, 200),       # light grey
+    # meshes for the raster modes (trabalho 3.0)
+    "sphere": (70, 130, 180),        # steel blue
+    "torus": (218, 165, 32),         # goldenrod
 }
 _OBJECT_COLORS: dict[str, tuple[int, int, int]] = {
     # house
@@ -115,6 +126,9 @@ _OBJECT_COLORS: dict[str, tuple[int, int, int]] = {
     # curves
     "bezier_wave": (30, 144, 255),   # dodger-blue Bézier
     "bspline_exercise": (255, 140, 0),  # dark-orange B-Spline
+    # zbuffer_scene
+    "ball": (220, 70, 60),           # tomato-red ball
+    "block": (70, 130, 200),         # blue block
 }
 # A collision-renamed object ("petal_1" -> "petal_1_2") should still match its
 # original palette entry. This strips exactly one trailing "_<digits>".
@@ -147,6 +161,28 @@ def _cop_distance_to_slider(distance: float) -> int:
     return round(_COP_SLIDER_STEPS * math.log(distance / _COP_DISTANCE_MIN) / math.log(ratio))
 
 
+def _compact_field(
+    minimum: float, maximum: float, decimals: int, value: float, step: float = 1.0
+) -> QDoubleSpinBox:
+    """A small number field without arrows, so several fit in one sidebar row."""
+    field = QDoubleSpinBox()
+    field.setRange(minimum, maximum)
+    field.setDecimals(decimals)
+    field.setSingleStep(step)
+    field.setValue(value)
+    field.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+    return field
+
+
+def _labeled_row(labels: tuple[str, ...], fields: list[QDoubleSpinBox]) -> QGridLayout:
+    """Fields side by side, each under its label."""
+    grid = QGridLayout()
+    for column, (label, field) in enumerate(zip(labels, fields)):
+        grid.addWidget(QLabel(label), 0, column)
+        grid.addWidget(field, 1, column)
+    return grid
+
+
 class MainWindow(QMainWindow):
     def __init__(self, controller: Controller) -> None:
         super().__init__()
@@ -168,15 +204,23 @@ class MainWindow(QMainWindow):
         sidebar.addWidget(self._pan_zoom_controls())
         sidebar.addWidget(self._window_rotation_controls())
         sidebar.addWidget(self._projection_controls())
+        sidebar.addWidget(self._rendering_controls())
         sidebar.addWidget(self._clipping_controls())
         sidebar_widget = QWidget()
         sidebar_widget.setLayout(sidebar)
         sidebar_widget.setMaximumWidth(200)
+        # Taller than many screens since trabalho 3.0's controls: let it scroll.
+        sidebar_scroll = QScrollArea()
+        sidebar_scroll.setWidget(sidebar_widget)
+        sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sidebar_scroll.setFixedWidth(220)
 
         central = QWidget()
         layout = QHBoxLayout(central)
         layout.addWidget(self.viewport, stretch=1)
-        layout.addWidget(sidebar_widget)
+        layout.addWidget(sidebar_scroll)
         self.setCentralWidget(central)
 
         self._build_menu()
@@ -294,6 +338,58 @@ class MainWindow(QMainWindow):
         self._cop_slider.setValue(_cop_distance_to_slider(distance))
         self._cop_slider.blockSignals(False)
         self._apply_projection()
+
+    def _rendering_controls(self) -> QWidget:
+        # Trabalho 3.0: wireframe (the 1.x SGI) or a raster mode -- 3.1 raster
+        # without depth, 3.2 Z-buffer, 3.3 Phong. Phong lights the meshes with
+        # one point light fixed in the world (orbit to watch the shading move),
+        # its intensity Il and the ambient Ia, and one material: ka, kd, ks and
+        # the shininess n.
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.addWidget(QLabel("Rendering"))
+        self._render_mode_field = QComboBox()
+        for mode in RenderMode:
+            self._render_mode_field.addItem(mode.value, mode)
+        self._render_mode_field.setCurrentIndex(list(RenderMode).index(self.controller.render_mode))
+        self._render_mode_field.currentIndexChanged.connect(self._apply_render_mode)
+        layout.addWidget(self._render_mode_field)
+
+        light = self.controller.light
+        self._light_fields = [
+            *(_compact_field(-10000, 10000, 0, value) for value in light.position),
+            _compact_field(0, 10, 2, light.intensity, step=0.1),
+            _compact_field(0, 10, 2, light.ambient, step=0.1),
+        ]
+        layout.addLayout(_labeled_row(("Light x", "y", "z"), self._light_fields[:3]))
+        layout.addLayout(_labeled_row(("Il", "Ia"), self._light_fields[3:]))
+        material = self.controller.material
+        self._material_fields = [
+            _compact_field(0, 1, 2, material.ambient, step=0.05),
+            _compact_field(0, 1, 2, material.diffuse, step=0.05),
+            _compact_field(0, 1, 2, material.specular, step=0.05),
+            _compact_field(1, 500, 0, material.shininess),
+        ]
+        layout.addLayout(_labeled_row(("ka", "kd", "ks", "n"), self._material_fields))
+        for field in self._light_fields:
+            field.valueChanged.connect(self._apply_light)
+        for field in self._material_fields:
+            field.valueChanged.connect(self._apply_material)
+        return container
+
+    def _apply_render_mode(self) -> None:
+        self.controller.set_render_mode(self._render_mode_field.currentData())
+        self.viewport.update()
+
+    def _apply_light(self) -> None:
+        x, y, z, intensity, ambient = (field.value() for field in self._light_fields)
+        self.controller.set_light(Light(Point(x, y, z), intensity, ambient))
+        self.viewport.update()
+
+    def _apply_material(self) -> None:
+        ambient, diffuse, specular, shininess = (field.value() for field in self._material_fields)
+        self.controller.set_material(Material(ambient, diffuse, specular, shininess))
+        self.viewport.update()
 
     def _clipping_controls(self) -> QWidget:
         # Radio button to swap the line-clipping technique (spec 1.4). Polygon

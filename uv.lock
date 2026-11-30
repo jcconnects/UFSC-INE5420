@@ -2332,6 +2332,8 @@ name = "sgi-ine5420"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyopengl" },
     { name = "pyqt6" },
 ]
@@ -2342,13 +2344,12 @@ dev = [
     { name = "jupyter" },
     { name = "matplotlib" },
     { name = "nbconvert" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pytest" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "numpy", specifier = ">=2.4.6" },
     { name = "pyopengl", specifier = ">=3.1.10" },
     { name = "pyqt6", specifier = ">=6.6" },
 ]
@@ -2359,7 +2360,6 @@ dev = [
     { name = "jupyter", specifier = ">=1.1.1" },
     { name = "matplotlib", specifier = ">=3.11.1" },
     { name = "nbconvert", specifier = ">=7.17.1" },
-    { name = "numpy", specifier = ">=2.4.6" },
     { name = "pytest", specifier = ">=8.0" },
 ]
 

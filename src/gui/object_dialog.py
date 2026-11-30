@@ -39,7 +39,8 @@ class ObjectDialog(QDialog):
         self.name_field = QLineEdit()
         self.type_field = QComboBox()
         for object_type in ObjectType:
-            self.type_field.addItem(object_type.value, object_type)
+            if object_type is not ObjectType.MESH:  # meshes come from .obj faces
+                self.type_field.addItem(object_type.value, object_type)
         self.coordinates_field = QLineEdit()
 
         self._color: Color = DEFAULT_PAINT

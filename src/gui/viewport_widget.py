@@ -17,6 +17,12 @@ The current VRP/VPN is printed in the top margin as the view moves, and the
 projection in use (trabalho 1.8: the COP and field of view of a perspective)
 in the bottom margin.
 
+Raster modes (trabalho 3.0): the controller draws every pixel itself, into its
+framebuffer, and the widget only shows that image over the subcanvas -- no Qt
+drawing primitive touches the scene. A big mesh takes a few hundred ms a frame
+in Phong, which would stall an orbit, so while the mouse drags a scene whose
+last raster frame was slow, the wireframe stands in until the release.
+
 Subcanvas: the drawable widget is larger than the *subcanvas* -- the red-bordered
 inner rectangle the normalized window maps into. Geometry outside the window
 still paints into the margin between the subcanvas and the widget edge, so once
@@ -27,11 +33,14 @@ domain's ViewportTransform.
 
 from __future__ import annotations
 
+import time
+
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
+from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import QWidget
 
 from app.controller import Controller
+from app.rasterizer import RenderMode
 from app.render_pipeline import DrawLine, DrawPoint, DrawPolygon
 from domain.objects import Color
 from domain.window import WindowAxis
@@ -40,6 +49,9 @@ ZOOM_IN_FACTOR = 0.9
 ZOOM_OUT_FACTOR = 1.1
 # Left-drag orbit sensitivity: window rotation per dragged pixel.
 ORBIT_DEGREES_PER_PIXEL = 0.5
+# A raster frame slower than this (5 frames a second) is too slow to redraw
+# while dragging: the drag shows the wireframe instead (trabalho 3.0).
+SLOW_FRAME_SECONDS = 0.2
 
 # Pixel inset of the subcanvas (red border) from each widget edge.
 SUBCANVAS_MARGIN = 20.0
@@ -58,11 +70,35 @@ class ViewportWidget(QWidget):
         self.controller = controller
         # The button that started the current drag and the last mouse position.
         self._drag: tuple[Qt.MouseButton, QPoint] | None = None
+        # Whether the last raster frame took longer than SLOW_FRAME_SECONDS.
+        self._slow_frames = False
         self.setMinimumSize(400, 400)
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
         painter = QPainter(self)
         painter.fillRect(self.rect(), _CANVAS_COLOR)
+        raster = self.controller.render_mode is not RenderMode.WIREFRAME
+        if raster and not (self._drag and self._slow_frames):
+            self._draw_frame(painter)
+        else:
+            self._draw_commands(painter)
+        self._draw_subcanvas(painter)
+
+    def _draw_frame(self, painter: QPainter) -> None:
+        started = time.perf_counter()
+        frame = self.controller.render_frame(self.width(), self.height(), SUBCANVAS_MARGIN)
+        self._slow_frames = time.perf_counter() - started > SLOW_FRAME_SECONDS
+        x0, y0, _, _ = self.controller.subcanvas_rect(
+            self.width(), self.height(), SUBCANVAS_MARGIN
+        )
+        # QImage only wraps the bytes, so they must outlive the drawImage call.
+        pixels = frame.color.tobytes()
+        image = QImage(
+            pixels, frame.width, frame.height, 3 * frame.width, QImage.Format.Format_RGB888
+        )
+        painter.drawImage(QPointF(x0, y0), image)
+
+    def _draw_commands(self, painter: QPainter) -> None:
         commands = self.controller.render(self.width(), self.height(), SUBCANVAS_MARGIN)
         for command in commands:
             color = QColor(*command.color)
@@ -80,7 +116,6 @@ class ViewportWidget(QWidget):
             elif isinstance(command, DrawLine):
                 painter.setPen(QPen(color))
                 painter.drawLine(int(command.x1), int(command.y1), int(command.x2), int(command.y2))
-        self._draw_subcanvas(painter)
 
     def _draw_subcanvas(self, painter: QPainter) -> None:
         x0, y0, x1, y1 = self.controller.subcanvas_rect(
@@ -155,6 +190,7 @@ class ViewportWidget(QWidget):
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt override
         self._drag = None
+        self.update()  # a slow scene dragged as wireframe gets its raster frame back
 
 
 def _triple(values: tuple[float, ...], decimals: int) -> str:

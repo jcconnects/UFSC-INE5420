@@ -22,6 +22,7 @@ Mapping to .obj elements:
                   points of its k segments, `parm u 0 ... k`, `end` (1.10)
     BSpline    -> `cstype bspline`, `deg 3`, `curv 3 n` + its n control
                   points, `parm u 0 ... n+3`, `end` (1.10)
+    Mesh       -> `f i j k ...` per face, over its vertices (3.0)
 
 Vertex indices are 1-based and global across the whole file, per the format.
 Vertices are written as `v x y z` and, since trabalho 1.7, read back in 3D
@@ -29,8 +30,10 @@ Vertices are written as `v x y z` and, since trabalho 1.7, read back in 3D
 
 Reading groups elements by object (`o`), as the format intends. An object made
 of exactly one `p` or `l` element keeps the 1.3 mapping (point, line or
-wireframe), so 2D worlds round-trip unchanged; anything richer -- several
-elements, or faces (`f`) as written by Blender -- is a 3D wireframe model
+wireframe), so 2D worlds round-trip unchanged. An object made only of faces
+(`f`), as Blender writes a model, is a Mesh over the vertices its faces use
+(3.0; until 1.10 it was the Object3D of its edges). Anything else richer --
+several polylines, or faces mixed with them -- is a 3D wireframe model
 (Object3D) whose segments are the edges, each shared edge counted once. An
 object made of `surf` elements is a BezierSurface, one patch per `surf` (1.9).
 A B-Spline `surf` is a BSplineSurface, its rows sized by the `parm u` knot
@@ -52,6 +55,7 @@ from domain.objects import (
     Curve2D,
     GraphicObject,
     Line,
+    Mesh,
     Object3D,
     ObjectType,
     Point2D,
@@ -97,6 +101,11 @@ def to_obj(objects: Iterable[GraphicObject]) -> str:
             vertices, elements = _describe_bspline_surface(obj, next_index)
         elif obj.type in (ObjectType.CURVE, ObjectType.BSPLINE):
             vertices, elements = _describe_curve(obj, next_index)
+        elif obj.type is ObjectType.MESH:
+            vertices = obj.coordinates
+            elements = [
+                "f " + " ".join(str(next_index + index) for index in face) for face in obj.faces
+            ]
         else:
             vertices = obj.coordinates
             indices = list(range(next_index, next_index + len(vertices)))
@@ -315,10 +324,20 @@ def _build(
         if kind == "bspline_surf":
             return BSplineSurface(name, _control_net(name, points, knots_u))
         return Curve2D(name, points) if kind == "bezier_curv" else BSpline(name, points)
+    if kinds == {"f"}:
+        return _mesh(name, elements, vertices)
     if len(elements) == 1 and elements[0][0] in ("p", "l"):
         keyword, refs = elements[0]
         return _build_planar(keyword, name, refs, vertices)
     return Object3D(name, _edges(elements, vertices))
+
+
+def _mesh(name: str, elements: list[_Element], vertices: list[Point]) -> Mesh:
+    """An object of faces: the vertices they use, in file order, and the faces over them."""
+    used = sorted({ref for _, refs in elements for ref in refs})
+    index_of = {ref: index for index, ref in enumerate(used)}
+    faces = [tuple(index_of[ref] for ref in refs) for _, refs in elements]
+    return Mesh(name, [vertices[ref] for ref in used], faces)
 
 
 def _build_planar(keyword: str, name: str, refs: list[int], vertices: list[Point]) -> GraphicObject:
