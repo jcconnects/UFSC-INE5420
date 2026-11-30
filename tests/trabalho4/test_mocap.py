@@ -116,3 +116,25 @@ def test_the_fisherman_turns_about_his_planted_foot():
     assert (after_x, after_z) == approx((x, z), abs=1e-9)
     assert fisherman.heading == approx(30.0)
 
+
+def test_jumping_on_the_move_leaps_forward_and_standing_jumps_in_place():
+    standing = Clip("idle", _capture([(0.0, 0.0)] * 20), start=5, end=15)
+    hop = Clip("jump", _capture([(0.0, 0.0)] * 20), start=5, end=15, loop=False)
+    leap = Clip("leap", WALK, start=5, end=15, loop=False)  # 1 m/s along its line
+    character = MocapAnimator({"idle": standing, "walk": Clip("walk", WALK, 5, 15), "jump": hop, "leap": leap}, WALK.skeleton())
+
+    character.steer(0.0)
+    for _ in range(30):
+        character.update(1 / 60)
+    character.jump()
+    assert character.gait.name == "leap"
+    start_z = character.z
+    for _ in range(30):
+        character.update(1 / 60)
+    assert character.z - start_z == approx(0.5, abs=0.05)  # carried along at the leap's 1 m/s
+
+    character.steer(None)
+    for _ in range(120):
+        character.update(1 / 60)
+    character.jump()
+    assert character.gait.name == "jump"

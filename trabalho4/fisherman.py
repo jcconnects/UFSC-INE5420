@@ -1,10 +1,11 @@
 """The fisherman: the character modeled in Blender, moved by the class's motion captures.
 
-The four gaits are stretches of one performer's captures (INE 5420, 2018.1),
-so they share one skeleton -- the one the model was built around. The looping
+The gaits are stretches of one performer's captures (INE 5420, 2018.1), so
+they share one skeleton -- the one the model was built around. The looping
 stretches were picked where the motion is steady and straight; each one ends
 on the frame whose pose best matches its first (by RMS joint-angle difference),
-one stride for the walk and the run.
+one stride for the walk and the run. Jumping on the move plays a captured
+running jump.
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ CLIPS = {
     "idle": ("idle.bvh", 90, 153, True),  # Joao_Cycle_Idle: 2.5 s of standing
     "walk": ("walk.bvh", 71, 99, True),  # Joao_Cycle_WalkInit: one stride at 1.5 m/s
     "run": ("run.bvh", 123, 143, True),  # Joao_Cycle_Walk_Turn001: one stride at 3.3 m/s
-    "jump": ("jump.bvh", 342, 400, False),  # Joao_Jump: crouch, leap (hips 0.7 -> 1.36 m), land
+    "jump": ("jump.bvh", 342, 400, False),  # Joao_Jump: crouch, leap up (hips 0.7 -> 1.36 m), land
+    "leap": ("jump.bvh", 194, 224, False),  # Joao_Jump: run-up, 0.44 s in the air over 1.24 m, land running
 }
 
 

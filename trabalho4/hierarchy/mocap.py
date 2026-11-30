@@ -11,7 +11,8 @@ into its first frame.
 
 `MocapAnimator` steers a captured character the way `Animator` steers the
 procedural robot -- same `steer`, `jump`, `update` and `place` -- cross-fading
-between clips when the gait changes and turning about the foot on the ground.
+between clips when the gait changes, turning about the foot on the ground, and
+leaping forward when asked to jump on the move.
 """
 
 from __future__ import annotations
@@ -108,13 +109,16 @@ class MocapAnimator:
         self._target_heading = heading
         name = "idle" if heading is None else "run" if run and "run" in self.clips else "walk"
         self._steered = self.clips[name]
-        if self.gait.name != "jump":  # a jump under way finishes first
+        if self.gait.loop:  # a jump or a leap under way finishes first
             self._switch(self._steered)
 
     def jump(self) -> None:
-        """Play the jump once, then carry on as steered."""
-        if "jump" in self.clips and self.gait.name != "jump":
-            self._switch(self.clips["jump"])
+        """Leap forward when on the move (if there is a leap), else jump in place; then carry on as steered."""
+        if not self.gait.loop:  # already in the air
+            return
+        name = "leap" if self._steered.name != "idle" and "leap" in self.clips else "jump"
+        if name in self.clips:
+            self._switch(self.clips[name])
 
     def turn(self, degrees: float) -> None:
         """Turn the heading, pivoting on the foot joint on the ground (the lowest one); positive turns left."""
@@ -143,7 +147,7 @@ class MocapAnimator:
         heading = math.radians(self.heading)
         self.x += self.speed * dt * math.sin(heading)
         self.z += self.speed * dt * math.cos(heading)
-        if self.gait.name == "jump" and self._time >= self.gait.duration:
+        if not self.gait.loop and self._time >= self.gait.duration:
             self._switch(self._steered)
 
     def place(self, stack) -> None:
