@@ -2,7 +2,7 @@
 
 Bípede animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e **parado**,
 dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular), num jogo: pegar os
-cristais espalhados pelo pátio de uma fortaleza, contra o relógio. Dois personagens, trocados com **C**:
+cristais espalhados pelo largo de uma vila piscatória açoriana, contra o relógio. Dois personagens, trocados com **C**:
 um **pescador açoriano modelado no Blender e movido pela captura de movimentos da turma** e o **robô
 procedural**, com marchas por trajetória dos pés e cinemática inversa. Como rodar e roteiro da
 demonstração: [`docs/executar.md`](../executar.md#trabalho-40--bípede-animado-modelos-hierárquicos).
@@ -28,7 +28,9 @@ trabalho4/
     parts.py      peças do modelo (OBJ/MTL), agrupadas pela junta em que se penduram
   fisherman.py    o pescador: trechos da captura escolhidos e o modelo do Blender
   game.py         regras do jogo: cristais, alcance do personagem, relógio, muralhas
-  gl_view.py      QOpenGLWidget: câmera, chão, fortaleza, cristais, luz, sombra, desenho do personagem
+  scenery.py      a vila açoriana: largo, cais, barcos, casas, igreja, moinho, gaivotas, texturas
+  gl_shapes.py    sólidos unitários, a pilha de matrizes (OpenGL ou "assada" em Python), texturas
+  gl_view.py      QOpenGLWidget: câmera, luz, névoa, sombras, desenho do personagem e dos cristais
   main.py         janela, relógio (~60 fps), teclado (direção relativa à câmera), troca de personagem
   assets/         fisherman.obj/.mtl (modelo) e mocap/*.bvh (capturas)
   blender/        fbx_to_bvh.py, make_fisherman.py e fisherman.blend
@@ -202,8 +204,8 @@ Doze cristais no pátio: oito dourados num anel de 4 m, na altura da cintura, e 
 7 m, a 2,1 m do chão. Um cristal é pego quando está a menos de 0,6 m do eixo do robô e dentro do seu
 alcance vertical — dos pés (1 m abaixo da pelve) ao topo da cabeça (0,9 m acima). Em pé a cabeça chega a
 ~1,9 m, então os azuis só caem com um pulo, quando a pelve sobe ~35 cm. O relógio corre até o último
-cristal; **R** começa uma rodada nova. As muralhas ficam a 12 m do centro e seguram o robô dentro do
-pátio (encostado nelas, ele marcha no lugar).
+cristal; **R** começa uma rodada nova. O largo tem 24 m de lado: o cais de um lado e muros baixos de pedra
+nos outros três, a 12 m do centro, seguram o personagem dentro (encostado neles, ele marcha no lugar).
 
 ## O pescador: modelo do Blender e captura de movimentos
 
@@ -211,7 +213,7 @@ pátio (encostado nelas, ele marcha no lugar).
 
 **Personagem.** Original: um pescador açoriano estilizado — chapéu de palha com fita, barba, camisa
 listrada com as mangas arregaçadas, calça dobrada sobre botas amarelas de borracha, samburá de vime nas
-costas — tema da cultura local, como a fortaleza. Os Pokémon dos exemplos da disciplina não foram usados
+costas — tema da cultura local, como a vila em volta dele. Os Pokémon dos exemplos da disciplina não foram usados
 (são personagens com direitos autorais).
 
 **Captura de movimentos.** As capturas da turma de INE 5420 de 2018.1 (página "Trabalhando com Captura de
@@ -284,15 +286,43 @@ list no referencial que o percurso push/pop acabou de montar.
 
 ## Desenho (OpenGL)
 
-Pipeline fixo: luz direcional com `GL_COLOR_MATERIAL`, `GL_NORMALIZE` (as caixas são cubos escalados),
-cubo, chão quadriculado e fortaleza em display lists. A fortaleza — no estilo das fortalezas coloniais
-da Ilha: muralhas de pedra com ameias, uma guarita em cada canto, um portão — também é um modelo
-hierárquico: uma muralha com a guarita do canto é modelada uma vez e girada de 90° em 90° pela pilha de
-matrizes. As muralhas são baixas (1,3 m) para a câmera enxergar por cima delas. Os cristais giram e
-flutuam. O chão acompanha o robô em múltiplos de dois ladrilhos,
-parecendo infinito. A **sombra** é o mesmo percurso hierárquico desenhado sob uma matriz que projeta tudo
-no chão na direção da luz (sombra planar projetada): os pés encostam nela ao pisar e se afastam dela nas
-fases aéreas da corrida. A câmera orbita o robô (arrastar) e o segue.
+![A vila: o largo, a igreja, os barcos no cais](trabalho-4.0-vila.png)
+
+Pipeline fixo: luz direcional com `GL_COLOR_MATERIAL` e `GL_NORMALIZE` (os sólidos são unitários e
+escalados), névoa linear que funde as colinas, o mar e o Pico no horizonte, e uma cúpula de céu em
+degradê desenhada atrás de tudo. Os cristais giram e flutuam. A câmera orbita o personagem (arrastar) e o
+segue.
+
+**A vila** (`scenery.py`), no tema do pescador — e da herança açoriana das vilas de pescadores da Ilha. O
+largo onde se joga é de calçada portuguesa — ondas de basalto negro sobre calcário branco, moldura e rosa
+dos ventos — e abre para o cais: muro de basalto, meio-fio, cabeços de amarração, barcos de pesca
+amarrados, um molhe com enrocamento e farol. Nos outros três lados, muros baixos de pedra seca com
+hortênsias e, além da rua de paralelepípedos, casas caiadas com cunhais, soco, cornija e molduras de
+basalto, portas e janelas coloridas e telhado de telha; a igreja com pilastras de basalto, frontão, óculo
+e torre sineira; redes a secar, covos, caixas e barris no cais. Mais longe, um moinho de vento num monte,
+criptomérias, pastos divididos por muros de pedra, vacas e, do outro lado do mar, o cone do Pico entre
+nuvens.
+
+Tudo é modelo hierárquico, como os personagens: sólidos unitários (cubo, cilindro, cone, esfera, empena)
+colocados pela pilha de matrizes, partes penduradas em partes. Uma casa é paredes, cunhais, janelas,
+porta, telhado e chaminé no referencial da casa; cada casa é a mesma função posta num lugar e girada para
+a rua. As velas do moinho giram no eixo preso ao capelo; a asa da gaivota bate no ombro e a ponta dobra no
+pulso; o barco arfa, balança e caturra e leva consigo bancos e mastro ou casaria. As texturas (calçada,
+paralelepípedos, pasto, mar, basalto, telha) são pintadas no início com `QPainter` e enviadas com
+mipmaps; a do mar desliza pela matriz de textura, e as ondas andam.
+
+**Cena parada "assada"** (`gl_shapes.py`). As mesmas funções de modelagem rodam de dois jeitos. Ao vivo,
+cada `push`/`translate`/`rotate`/`scale` vai para a pilha do OpenGL — assim são desenhados a cada quadro
+os barcos, as velas e as gaivotas. Assadas, vão para uma pilha de matrizes em Python que leva os vértices
+de cada sólido para o mundo (as normais pela inversa transposta); tudo é agrupado por textura e gravado
+com vertex arrays em poucas display lists. Com milhares de sólidos colocados, o quadro caiu de ~14 ms
+(uma `glCallList` por sólido) para ~7 ms.
+
+**Sombras.** O personagem e a vila (casas, igreja, muros, hortênsias...) são redesenhados sob uma matriz
+que projeta tudo no chão na direção da luz (sombra planar projetada), numa cor escura translúcida: os pés
+encostam na sombra ao pisar e se afastam dela nas fases aéreas da corrida. O stencil buffer deixa a sombra
+cair só no chão — o mar não a recebe — e escurecer cada ponto uma vez só, mesmo onde duas sombras se
+sobrepõem.
 
 ## Testes (`uv run pytest tests/trabalho4`)
 
@@ -317,7 +347,7 @@ para o pescador, combinadas antes de começar:
    apertado em qualquer instante da passada); um quadro de tempo zero não muda nada.
 4. **Jogo** (`Game`): andar até um cristal o pega; o alto só com pulo, também para o pescador com o pulo
    capturado; pulando correndo, os dois personagens pegam o cristal alto; o relógio para quando todos
-   foram pegos; as muralhas seguram o personagem.
+   foram pegos; o cais e os muros seguram o personagem.
 5. **BVH** (`load_bvh`): hierarquia sem o prefixo e quadros; a raiz move e gira os filhos, em metros;
    rotações na ordem dos canais.
 6. **Reprodução** (`Clip`, `MocapAnimator`): velocidade e linha de deslocamento tiradas da raiz; laço sem
@@ -338,6 +368,8 @@ A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 - Robô: o pulo é com os dois pés; pular correndo freia o corpo no agachamento e só então voa à frente.
   Disparado no meio de uma passada, o pé de trás junta-se ao da frente com um arrasto de 2–3 cm.
 - Parar ainda balança o corpo alguns milímetros para trás enquanto os pés rolam marchando no lugar.
+- Vila: nada nela tem colisão, por isso o largo fica livre e os limites são só o cais e os muros.
+  Afastada (roda do mouse) perto da borda do largo, a câmera pode ficar atrás de uma casa.
 - Pescador: as peças são rígidas, presas aos ossos (sem pele que deforma), então as articulações mostram
   as emendas. As trocas de trecho misturam as orientações das juntas, não as posições dos pés: durante a
   mistura um pé pode escorregar. A corrida repete uma passada só (ver acima). Pular em movimento freia o
