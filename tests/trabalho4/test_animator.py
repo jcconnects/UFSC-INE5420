@@ -306,3 +306,15 @@ def test_setting_off_from_standing_neither_steps_back_nor_slides():
     assert sum(step for step in steps if step < 0) > -0.01
     assert slid < 0.01
     assert robot.speed == approx(WALK.stance_length / (WALK.duty_factor * WALK.period), rel=0.05)  # full pace
+
+
+def test_a_frame_of_no_time_changes_nothing():
+    # Two timer ticks inside one millisecond give the window a frame of zero seconds.
+    robot = Animator(WALK)
+    for _ in range(round(0.3 / DT)):
+        robot.update(DT)
+    before = (robot.x, robot.z, robot.height, robot.speed, robot.phase, dict(robot.pose))
+
+    robot.update(0.0)
+
+    assert (robot.x, robot.z, robot.height, robot.speed, robot.phase, robot.pose) == approx(before)

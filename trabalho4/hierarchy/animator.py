@@ -94,6 +94,8 @@ class Animator:
 
     def update(self, dt: float) -> None:
         """Advance the animation by dt seconds."""
+        if dt <= 0.0:
+            return  # no time passed: nothing moves, and the speed below would divide by zero
         if self._target_heading is not None:
             error = (self._target_heading - self.heading + 180.0) % 360.0 - 180.0  # the short way round
             self.turn(max(-TURN_RATE * dt, min(TURN_RATE * dt, error)))
