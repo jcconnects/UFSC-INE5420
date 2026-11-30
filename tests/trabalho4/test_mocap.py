@@ -1,5 +1,7 @@
 """Motion-capture playback (trabalho 4.0): stretches of a capture played as steerable gaits."""
 
+import math
+
 import pytest
 from pytest import approx
 
@@ -188,6 +190,59 @@ def test_a_fade_turns_each_joint_the_short_way_however_the_captures_write_its_an
         character.update(1 / 60)
         moved = transform_point(joint_frames(character.skeleton, character.pose)["LeftUpLeg"], (0.0, -0.45, 0.0))
         assert moved == approx(foot, abs=1e-6)  # the leg holds still: nothing to blend
+
+
+def _turning(degrees, drift=0.0):
+    """A capture standing in place whose hips turn by `degrees` to the left from frame 5 to frame 15,
+    drifting `drift` cm along z meanwhile."""
+    share = [min(max(i - 5, 0), 10) / 10 for i in range(20)]
+    lines = [f"0.0 90.0 {drift * s} 0.0 {90.0 + degrees * s} 0.0 0.0 0.0 0.0 0.0 0.0 0.0" for s in share]
+    return load_bvh(HEADER + "Frames: 20\nFrame Time: 0.1\n" + "\n".join(lines) + "\n")
+
+
+def _world_hips(character):
+    """Where the character's hips are in the world, and which way they face (heading, degrees)."""
+    stack = MatrixStack()
+    character.place(stack)
+    frames = joint_frames(character.skeleton, character.pose, stack)
+    left, right = (transform_point(frames[joint], (0.0, 0.0, 0.0)) for joint in ("LeftUpLeg", "RightUpLeg"))
+    center = tuple((a + b) / 2 for a, b in zip(left, right))
+    return center, math.degrees(math.atan2(-(left[2] - right[2]), left[0] - right[0]))
+
+
+def _spinner():
+    standing = Clip("idle", _capture([(0.0, 0.0)] * 20), start=5, end=15)
+    spin = Clip("spin", _turning(90.0, drift=20.0), start=5, end=15, loop=False)  # a quarter turn left, 1 s
+    hop = Clip("jump", _capture([(0.0, 0.0)] * 20), start=5, end=15, loop=False)
+    return MocapAnimator({"idle": standing, "walk": Clip("walk", WALK, 5, 15), "jump": hop, "spin": spin}, WALK.skeleton())
+
+
+def test_a_standing_jump_spins_and_a_jump_on_the_move_does_not():
+    character = _spinner()
+    character.jump()
+    assert character.gait.name == "spin"
+
+    character = _spinner()
+    character.steer(0.0)
+    for _ in range(30):
+        character.update(1 / 60)
+    character.jump()
+    assert character.gait.name == "jump"
+
+
+def test_after_a_spin_the_character_keeps_facing_where_it_landed():
+    character = _spinner()
+    character.jump()
+    hips = []
+    for _ in range(90):  # the 1 s spin, then the fade back to standing
+        character.update(1 / 60)
+        hips.append(_world_hips(character))
+
+    assert character.gait.name == "idle"
+    assert character.heading == approx(90.0)  # the quarter turn the spin made, now the character's own
+    assert hips[-1][1] == approx(hips[59][1], abs=0.5)  # no twisting back after landing
+    steps = [math.dist(a[0], b[0]) for a, b in zip(hips, hips[1:])]
+    assert max(steps) < 0.03  # m a frame: the hips glide (2 cm/frame of drift), never jump
 
 
 def test_between_two_captured_frames_each_joint_turns_the_short_way():

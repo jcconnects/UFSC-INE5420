@@ -16,7 +16,8 @@ procedural robot -- same `steer`, `jump`, `update` and `place` -- cross-fading
 between clips when the gait changes (from whatever is on screen, even when the
 controls change their mind in the middle of a fade), turning about the foot on
 the ground, and -- like the robot -- flying forward at the speed of the run-up
-when it jumps on the move.
+when it jumps on the move. Standing, it jumps with a spin, and keeps facing
+where it lands.
 """
 
 from __future__ import annotations
@@ -78,6 +79,8 @@ class Clip:
         else:
             forward = _hips_forward(motion, self._poses[self._seam])
         self.facing = math.degrees(math.atan2(forward[0], forward[1]))  # heading of the line of travel
+        end_forward = _hips_forward(motion, self._poses[-1])  # where the hips face by the end
+        self.turned = (math.degrees(math.atan2(*end_forward)) - self.facing + 180.0) % 360.0 - 180.0
         fx, fz = math.sin(math.radians(self.facing)), math.cos(math.radians(self.facing))
         self._along = [(x - origin[0]) * fx + (z - origin[2]) * fz for x, _, z in roots]
         self._lateral = [(x - origin[0]) * fz - (z - origin[2]) * fx for x, _, z in roots]  # left = up x forward
@@ -144,10 +147,12 @@ class MocapAnimator:
             self._switch(self._steered)
 
     def jump(self) -> None:
-        """Jump, then carry on as steered; on the move, the run-up carries the character forward while in the air."""
-        if self.gait.loop and "jump" in self.clips:  # not already jumping
+        """Jump, then carry on as steered: standing, with a spin (if there is one); on the move, carried
+        forward through the air by the run-up."""
+        name = "spin" if self._steered.name == "idle" and "spin" in self.clips else "jump"
+        if self.gait.loop and name in self.clips:  # not already jumping
             self._carry = self.speed
-            self._switch(self.clips["jump"])
+            self._switch(self.clips[name])
 
     def turn(self, degrees: float) -> None:
         """Turn the heading, pivoting on the foot joint on the ground (the lowest one); positive turns left."""
@@ -179,8 +184,9 @@ class MocapAnimator:
         heading = math.radians(self.heading)
         self.x += self.speed * dt * math.sin(heading)
         self.z += self.speed * dt * math.cos(heading)
-        if not self.gait.loop and self._time >= self.gait.duration:
-            self._switch(self._steered)
+        if not self.gait.loop and self._time >= self.gait.duration:  # landed and stood up: on as steered,
+            self._take_on_turn(self.gait.turned)  # facing where the jump left the body
+            self._fade_from_screen(self._steered)
 
     def place(self, stack) -> None:
         """Put the captured body where the character is, on any matrix stack."""
@@ -205,9 +211,21 @@ class MocapAnimator:
         elif clip.loop and clip is self._fading[0]:  # back to a gait still fading out: pick it up where it is
             self._fading, self.gait, self._time = (self.gait, self._time), clip, self._fading[1]
             self._blend = 1.0 - self._blend
-        else:  # on to a third clip: fade from the mix on screen, held still
-            held = _HeldPose(Sample(self.pose, self._lateral, self.height, self.speed), self._facing)
-            self._fading, self.gait, self._time, self._blend = (held, 0.0), clip, 0.0, 0.0
+        else:  # on to a third clip
+            self._fade_from_screen(clip)
+
+    def _fade_from_screen(self, clip: Clip) -> None:
+        """Fade into a clip from the pose on screen, held still."""
+        held = _HeldPose(Sample(self.pose, self._lateral, self.height, self.speed), self._facing)
+        self._fading, self.gait, self._time, self._blend = (held, 0.0), clip, 0.0, 0.0
+
+    def _take_on_turn(self, degrees: float) -> None:
+        """Turn heading and facing alike: the body stays exactly where it is, but the heading points where it faces."""
+        before, after = math.radians(self.heading), math.radians(self.heading + degrees)
+        self.x += self._lateral * (math.cos(before) - math.cos(after))  # the side offset swings with the heading
+        self.z += self._lateral * (math.sin(after) - math.sin(before))
+        self.heading = (self.heading + degrees) % 360.0
+        self._facing += degrees
 
     def _show(self, sample: Sample, facing: float) -> None:
         self.pose, self.height, self.speed = sample.pose, sample.height, sample.speed
