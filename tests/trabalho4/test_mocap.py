@@ -1,5 +1,6 @@
 """Motion-capture playback (trabalho 4.0): stretches of a capture played as steerable gaits."""
 
+import pytest
 from pytest import approx
 
 from trabalho4.fisherman import load_fisherman
@@ -45,6 +46,8 @@ def _capture(frames, heights=None):
 
 # Walking along +x at 1 m/s (10 cm a frame) while the left hip swings from 0 to 36 degrees.
 WALK = _capture([(10.0 * i, 4.0 * i) for i in range(20)])
+# Running along +x at 3 m/s while the left hip swings back.
+RUN = _capture([(30.0 * i, -3.0 * i) for i in range(20)])
 
 
 def test_a_clip_travels_at_the_captured_speed_along_the_captured_line():
@@ -138,3 +141,32 @@ def test_a_jump_on_the_move_carries_the_run_up_speed_only_while_in_the_air():
     for _ in range(30):
         character.update(1 / 60)
     assert character.speed == approx(0.0)  # landed
+
+
+def _largest_hip_step(commands):
+    """Largest change of the left hip (degrees) from one frame to the next, steered by (frames, heading, run)."""
+    standing = Clip("idle", _capture([(0.0, 0.0)] * 20), start=5, end=15)
+    clips = {"idle": standing, "walk": Clip("walk", WALK, 5, 15), "run": Clip("run", RUN, 5, 15)}
+    character = MocapAnimator(clips, WALK.skeleton())
+    largest, hip = 0.0, character.pose["LeftUpLeg:X"]
+    for frames, heading, run in commands:
+        for _ in range(frames):
+            character.steer(heading, run)
+            character.update(1 / 60)
+            largest, hip = max(largest, abs(character.pose["LeftUpLeg:X"] - hip)), character.pose["LeftUpLeg:X"]
+    return largest
+
+
+@pytest.mark.parametrize(
+    "commands",
+    [
+        [(60, 0.0, False), (2, None, False), (60, 270.0, False)],
+        [(60, 0.0, False), (6, None, False), (60, 180.0, False)],
+        [(60, None, False), (1, 0.0, False), (60, 0.0, True)],
+        [(60, 0.0, False), (6, 0.0, True), (60, 0.0, False)],
+    ],
+    ids=["new-key-just-after-letting-go", "opposite-key-held-over", "shift-just-after-the-arrow", "tap-of-shift"],
+)
+def test_changing_its_mind_in_the_middle_of_a_fade_never_snaps_the_pose(commands):
+    assert _largest_hip_step(commands) < 6.0  # degrees a frame: a fade moves it 4 at most, the snaps were 17 to 31
+

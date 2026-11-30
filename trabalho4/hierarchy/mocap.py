@@ -11,9 +11,10 @@ into its first frame.
 
 `MocapAnimator` steers a captured character the way `Animator` steers the
 procedural robot -- same `steer`, `jump`, `update` and `place` -- cross-fading
-between clips when the gait changes, turning about the foot on the ground, and
--- like the robot -- flying forward at the speed of the run-up when it jumps on
-the move.
+between clips when the gait changes (from whatever is on screen, even when the
+controls change their mind in the middle of a fade), turning about the foot on
+the ground, and -- like the robot -- flying forward at the speed of the run-up
+when it jumps on the move.
 """
 
 from __future__ import annotations
@@ -40,6 +41,17 @@ class Sample:
     lateral: float  # m to the character's left of its line of travel
     height: float  # m of the root above the floor
     speed: float  # m/s along the line of travel
+
+
+@dataclass(frozen=True)
+class _HeldPose:
+    """The pose on screen, held still: what a fade starts from when a new one cuts it short."""
+
+    shown: Sample
+    facing: float
+
+    def sample(self, time: float) -> Sample:
+        return self.shown
 
 
 class Clip:
@@ -111,7 +123,7 @@ class MocapAnimator:
         self.x = self.z = 0.0  # m over the ground
         self.heading = 0.0  # degrees about +y; 0 faces +z
         self._time = 0.0
-        self._fading: tuple[Clip, float] | None = None  # the clip fading out, and its time
+        self._fading: tuple[Clip | _HeldPose, float] | None = None  # what is fading out, and its time
         self._blend = 1.0
         self._target_heading: float | None = None
         self._steered = self.gait
@@ -154,7 +166,8 @@ class MocapAnimator:
             clip, time = self._fading
             self._fading = (clip, time + dt)
             weight = _smoothstep(self._blend)
-            sample, facing = _mix(clip.sample(time + dt), sample, weight), _lerp_angle(clip.facing, facing, weight)
+            sample = _mix(clip.sample(time + dt), sample, weight)
+            facing = _lerp_angle(clip.facing, facing, weight)
         self._show(sample, facing)
         if not self.gait.loop and self.gait.airborne(self._time):
             self.speed += self._carry
@@ -179,8 +192,17 @@ class MocapAnimator:
         return {joint: transform_point(frames[joint], (0.0, 0.0, 0.0)) for joint in FEET if joint in frames}
 
     def _switch(self, clip: Clip) -> None:
-        if clip is not self.gait:
+        """Fade into a clip from what is on screen -- with no snap, even in the middle of another fade."""
+        if clip is self.gait:
+            return
+        if self._fading is None or self._blend >= 1.0:  # settled: the clip under way fades out, still playing
             self._fading, self.gait, self._time, self._blend = (self.gait, self._time), clip, 0.0, 0.0
+        elif clip.loop and clip is self._fading[0]:  # back to a gait still fading out: pick it up where it is
+            self._fading, self.gait, self._time = (self.gait, self._time), clip, self._fading[1]
+            self._blend = 1.0 - self._blend
+        else:  # on to a third clip: fade from the mix on screen, held still
+            held = _HeldPose(Sample(self.pose, self._lateral, self.height, self.speed), self._facing)
+            self._fading, self.gait, self._time, self._blend = (held, 0.0), clip, 0.0, 0.0
 
     def _show(self, sample: Sample, facing: float) -> None:
         self.pose, self.height, self.speed = sample.pose, sample.height, sample.speed
