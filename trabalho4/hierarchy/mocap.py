@@ -12,7 +12,8 @@ into its first frame.
 `MocapAnimator` steers a captured character the way `Animator` steers the
 procedural robot -- same `steer`, `jump`, `update` and `place` -- cross-fading
 between clips when the gait changes, turning about the foot on the ground, and
-leaping forward when asked to jump on the move.
+-- like the robot -- flying forward at the speed of the run-up when it jumps on
+the move.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ BLEND_TIME = 0.3  # seconds to cross-fade into a new clip
 TURN_RATE = 360.0  # degrees per second the character turns toward where it is steered
 SEAM_FRAMES = 8  # frames a looping clip spends blending its end into its start
 STAYS_PUT = 0.3  # m: a clip that travels less faces where its hips face
+OFF_THE_GROUND = 0.06  # m: a body whose lowest joint is higher is in the air (a planted toe joint sits 2-5 cm up)
 FEET = ("LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot")  # joints a turn can pivot on
 
 Pose = dict[str, float]
@@ -64,10 +66,12 @@ class Clip:
         self._along = [(x - origin[0]) * fx + (z - origin[2]) * fz for x, _, z in roots]
         self._lateral = [(x - origin[0]) * fz - (z - origin[2]) * fx for x, _, z in roots]  # left = up x forward
         self._height = [y for _, y, _ in roots]
+        skeleton = motion.skeleton()
+        self._airborne = [y + _lowest_joint(skeleton, pose) > OFF_THE_GROUND for (_, y, _), pose in zip(roots, self._poses)]
 
     def sample(self, time: float) -> Sample:
         """The clip at a time, between frames; a looping clip wraps around."""
-        t = time % self.duration if self.loop else min(max(time, 0.0), self.duration)
+        t = self._wrap(time)
         frame = self._seam + t / self.frame_time
         here = self._at(frame)
         seam_start = self.duration - self._seam * self.frame_time
@@ -75,6 +79,15 @@ class Clip:
             weight = _smoothstep((t - seam_start) / (self._seam * self.frame_time))
             return _mix(here, self._at(frame - self.length), weight)  # the same moment a cycle earlier
         return here
+
+    def airborne(self, time: float) -> bool:
+        """Whether the body is off the ground at a time: its lowest joint clear of the floor."""
+        frame = self._seam + round(self._wrap(time) / self.frame_time)
+        return self._airborne[min(frame, len(self._airborne) - 1)]
+
+    def _wrap(self, time: float) -> float:
+        """A time within the clip: wrapped around if it loops, held at the ends if not."""
+        return time % self.duration if self.loop else min(max(time, 0.0), self.duration)
 
     def _at(self, frame: float) -> Sample:
         k = min(max(int(math.floor(frame)), 0), len(self._poses) - 2)
@@ -102,6 +115,7 @@ class MocapAnimator:
         self._blend = 1.0
         self._target_heading: float | None = None
         self._steered = self.gait
+        self._carry = 0.0  # m/s the run-up of a jump adds while in the air
         self._show(self.gait.sample(0.0), self.gait.facing)
 
     def steer(self, heading: float | None, run: bool = False) -> None:
@@ -109,16 +123,14 @@ class MocapAnimator:
         self._target_heading = heading
         name = "idle" if heading is None else "run" if run and "run" in self.clips else "walk"
         self._steered = self.clips[name]
-        if self.gait.loop:  # a jump or a leap under way finishes first
+        if self.gait.loop:  # a jump under way finishes first
             self._switch(self._steered)
 
     def jump(self) -> None:
-        """Leap forward when on the move (if there is a leap), else jump in place; then carry on as steered."""
-        if not self.gait.loop:  # already in the air
-            return
-        name = "leap" if self._steered.name != "idle" and "leap" in self.clips else "jump"
-        if name in self.clips:
-            self._switch(self.clips[name])
+        """Jump, then carry on as steered; on the move, the run-up carries the character forward while in the air."""
+        if self.gait.loop and "jump" in self.clips:  # not already jumping
+            self._carry = self.speed
+            self._switch(self.clips["jump"])
 
     def turn(self, degrees: float) -> None:
         """Turn the heading, pivoting on the foot joint on the ground (the lowest one); positive turns left."""
@@ -144,6 +156,8 @@ class MocapAnimator:
             weight = _smoothstep(self._blend)
             sample, facing = _mix(clip.sample(time + dt), sample, weight), _lerp_angle(clip.facing, facing, weight)
         self._show(sample, facing)
+        if not self.gait.loop and self.gait.airborne(self._time):
+            self.speed += self._carry
         heading = math.radians(self.heading)
         self.x += self.speed * dt * math.sin(heading)
         self.z += self.speed * dt * math.cos(heading)
@@ -171,6 +185,11 @@ class MocapAnimator:
     def _show(self, sample: Sample, facing: float) -> None:
         self.pose, self.height, self.speed = sample.pose, sample.height, sample.speed
         self._lateral, self._facing = sample.lateral, facing
+
+
+def _lowest_joint(skeleton: Joint, pose: Pose) -> float:
+    """Height of the body's lowest joint relative to the root, in a pose."""
+    return min(transform_point(frame, (0.0, 0.0, 0.0))[1] for frame in joint_frames(skeleton, pose).values())
 
 
 def _hips_forward(motion: Motion, pose: Pose) -> tuple[float, float]:

@@ -35,9 +35,11 @@ MOTION
 """
 
 
-def _capture(frames):
-    """A capture from (x cm, left hip x-rotation degrees) per frame, 0.1 s apart, the root facing +x."""
-    lines = [f"{x} 90.0 0.0 0.0 90.0 0.0 {angle} 0.0 0.0 0.0 0.0 0.0" for x, angle in frames]
+def _capture(frames, heights=None):
+    """A capture from (x cm, left hip x-rotation degrees) per frame, 0.1 s apart, the root facing +x 90 cm up
+    (or at the heights given, cm). Every joint of its skeleton sits at the root's height."""
+    heights = heights or [90.0] * len(frames)
+    lines = [f"{x} {y} 0.0 0.0 90.0 0.0 {angle} 0.0 0.0 0.0 0.0 0.0" for (x, angle), y in zip(frames, heights)]
     return load_bvh(HEADER + f"Frames: {len(lines)}\nFrame Time: 0.1\n" + "\n".join(lines) + "\n")
 
 
@@ -117,24 +119,22 @@ def test_the_fisherman_turns_about_his_planted_foot():
     assert fisherman.heading == approx(30.0)
 
 
-def test_jumping_on_the_move_leaps_forward_and_standing_jumps_in_place():
+def test_a_jump_on_the_move_carries_the_run_up_speed_only_while_in_the_air():
+    # In place, on the floor -- but 50 cm up, off the ground, from 0.7 s to 1.2 s into the clip.
+    hop = Clip("jump", _capture([(0.0, 0.0)] * 30, heights=[0.0] * 12 + [50.0] * 6 + [0.0] * 12), 5, 25, loop=False)
     standing = Clip("idle", _capture([(0.0, 0.0)] * 20), start=5, end=15)
-    hop = Clip("jump", _capture([(0.0, 0.0)] * 20), start=5, end=15, loop=False)
-    leap = Clip("leap", WALK, start=5, end=15, loop=False)  # 1 m/s along its line
-    character = MocapAnimator({"idle": standing, "walk": Clip("walk", WALK, 5, 15), "jump": hop, "leap": leap}, WALK.skeleton())
-
+    character = MocapAnimator({"idle": standing, "walk": Clip("walk", WALK, 5, 15), "jump": hop}, WALK.skeleton())
     character.steer(0.0)
-    for _ in range(30):
+    for _ in range(30):  # into the walk, 1 m/s
         character.update(1 / 60)
-    character.jump()
-    assert character.gait.name == "leap"
-    start_z = character.z
-    for _ in range(30):
-        character.update(1 / 60)
-    assert character.z - start_z == approx(0.5, abs=0.05)  # carried along at the leap's 1 m/s
 
-    character.steer(None)
-    for _ in range(120):
-        character.update(1 / 60)
     character.jump()
-    assert character.gait.name == "jump"
+    for _ in range(30):
+        character.update(1 / 60)
+    assert character.speed == approx(0.0)  # still on the ground: the feet do not skate
+    for _ in range(27):
+        character.update(1 / 60)
+    assert character.speed == approx(1.0)  # in the air at the run-up's speed
+    for _ in range(30):
+        character.update(1 / 60)
+    assert character.speed == approx(0.0)  # landed

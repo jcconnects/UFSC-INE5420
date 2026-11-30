@@ -1,5 +1,6 @@
 """Game rules (trabalho 4.0): crystals to collect, some only within reach of a jump."""
 
+import pytest
 from pytest import approx
 
 from trabalho4.game import COURTYARD, Crystal, Game
@@ -62,4 +63,18 @@ def test_the_motion_captured_fisherman_reaches_a_high_crystal_only_by_jumping():
 
     fisherman.jump()
     _run(fisherman, game, 2.5)
+    assert game.score == 1
+
+
+@pytest.mark.parametrize("make", [Animator, lambda: load_fisherman()[0]], ids=["robot", "fisherman"])
+def test_a_jump_on_the_run_catches_a_high_crystal(make):
+    character, game = make(), Game([Crystal(0.0, 2.1, 6.0)])
+
+    character.steer(0.0, run=True)  # straight under it
+    while character.z < 5.0:  # 1 m short of it
+        character.update(DT)
+        game.update(character, DT)
+    character.jump()
+    _run(character, game, 2.5)
+
     assert game.score == 1
