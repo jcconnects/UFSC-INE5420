@@ -211,7 +211,8 @@ Desde o Trabalho 1.7 o mundo é 3D: todo tipo aceita `(x, y, z)`, e um `(x, y)` 
 
 Um personagem bípede modelado como uma hierarquia de juntas e animado em OpenGL (pipeline fixo, pilha de
 matrizes `glPushMatrix`/`glPopMatrix`), com os dois movimentos pedidos — **andar** e **correr** — e mais
-**pular** e **parado** — e um jogo: pegar todos os cristais no pátio de uma fortaleza, contra o relógio.
+**pular** e **parado** — e um jogo: pegar todos os peixes no largo de uma vila piscatória açoriana,
+contra o relógio.
 São dois personagens, trocados com **C**:
 
 - **Pescador açoriano** (o padrão): personagem original **modelado no Blender** e movido pela **captura de
@@ -242,10 +243,14 @@ marcha atual e a velocidade; a câmera acompanha o personagem. Se a janela perde
 Roteiro rápido:
 
 1. O **pescador** abre parado, respirando como o ator da captura. Ande (**W**), corra (**Shift**) e pule
-   (**Espaço**): cada marcha é um trecho da captura de movimentos, em laço sem emenda, e o personagem
-   desloca-se com a velocidade que o ator tinha na captura. As peças do modelo do Blender seguem os
-   ossos do esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes
-   descrevem o robô.
+   (**Espaço**): cada marcha é um trecho da captura de movimentos, em laço sem emenda (o andar tem duas
+   passadas), e o personagem desloca-se com a velocidade que o ator tinha na captura. Parado, o pulo é
+   um salto com giro: uma volta inteira no ar, e ele fica virado para onde pousou. Andando ou correndo,
+   é um salto reto: ele freia no agachamento e voa à frente à velocidade que tinha, como o robô. Os dois
+   alcançam os atuns. Nas curvas ele gira sobre o pé apoiado; trocar de direção ou de marcha no
+   meio de uma transição continua de onde ela está. As peças do modelo do Blender seguem os ossos do
+   esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes descrevem o
+   robô.
 2. Robô parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
    pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
 3. Segure **W** (andar, ~1,1 m/s): os passos começam no lugar e se alongam; o pé de apoio fica cravado
@@ -260,13 +265,18 @@ Roteiro rápido:
    de frente, de lado ou de cima — as direções seguem a câmera.
 7. **Espaço**: salto com os dois pés — agacha com os braços para trás, impulsiona na ponta dos pés
    balançando os braços para cima, voa ~0,5 s (o quadril sobe ~35 cm, joelhos encolhidos), pousa
-   amortecendo e volta ao que as teclas pedem.
-8. **Jogo:** o pátio é cercado por muralhas com ameias, guaritas nos cantos e um portão, no estilo das
-   fortalezas coloniais da Ilha (a fortaleza também é montada com a pilha de matrizes: uma muralha com sua
-   guarita, girada quatro vezes). Há 12 cristais: os 8 dourados, na altura da cintura, se pegam andando ou
-   correndo; os 4 azuis estão alto demais e só com um pulo embaixo deles. A barra de status mostra os
-   cristais e o tempo, que para quando todos foram pegos; **R** recomeça. As muralhas seguram o robô
-   dentro do pátio.
+   amortecendo e volta ao que as teclas pedem. Correndo, o mesmo pulo vira salto em distância: no ar o
+   corpo segue à velocidade da corrida (~1,8 m de voo). Apertado no ar, entre duas passadas da corrida,
+   o pulo sai no próximo toque do pé.
+8. **Jogo:** o largo da vila é de calçada portuguesa (ondas de basalto e uma rosa dos ventos) e abre para
+   o cais, com os barcos de pesca balançando, o molhe e o farol; nos outros lados, muros de pedra com
+   hortênsias, as casas caiadas com cunhais de basalto, a igreja, o moinho girando num monte, pastos com
+   vacas e, do outro lado do mar, o Pico; gaivotas circulam sobre o porto. Tudo montado com a pilha de
+   matrizes (arraste a câmera para ver por cima). Há 12 peixes nadando no ar: as 8 douradas, na altura
+   da cintura, se pegam andando ou correndo; os 4 atuns estão alto demais e só com um pulo embaixo deles
+   (a sombra no chão mostra onde ficar). A barra de status mostra os peixes pegos e o tempo, que para
+   quando todos foram pegos; **R** recomeça. O cais e os muros seguram o
+   personagem dentro do largo.
 
 O programa não precisa do Blender: o modelo (`trabalho4/assets/fisherman.obj`/`.mtl`) e as capturas em
 BVH (`trabalho4/assets/mocap/`) já estão no repositório. Para regerá-los com o Blender instalado:
@@ -299,8 +309,8 @@ Os testes do Trabalho 4.0 (`tests/trabalho4/`) cobrem o núcleo do robô, també
 (composição das matrizes, isolamento push/pop), as marchas (antifase, laço sem saltos, braços contra as
 pernas, duty factors) e o animador (pé de apoio sem deslizar e no chão, ritmo constante, fase aérea,
 transições sem saltos nem pé deslizando, virar sobre o pé apoiado, direção pelas teclas, partir e
-parar sem passo para trás, salto), as regras do jogo (pegar cristais, os altos só com pulo, relógio,
-muralhas) e o pescador (leitura de BVH, reprodução dos trechos da captura, peças do modelo nas juntas).
+parar sem passo para trás, salto), as regras do jogo (pegar peixes, os atuns só com pulo, relógio,
+limites do largo) e o pescador (leitura de BVH, reprodução dos trechos da captura, peças do modelo nas juntas).
 
 ## Notas de ambiente
 
@@ -325,11 +335,14 @@ src/
   main.py        ponto de entrada
 trabalho4/       Trabalho 4.0 (robô bípede), à parte do SGI
   hierarchy/     esqueleto, marchas e animador (Python puro, testável)
-  game.py        regras do jogo: cristais, relógio, muralhas (Python puro, testável)
+  game.py        regras do jogo: peixes, relógio, limites do largo (Python puro, testável)
   fisherman.py   o pescador: trechos da captura usados como marchas, modelo do Blender
   assets/        modelo (OBJ/MTL) e capturas de movimento (BVH)
   blender/       scripts do Blender (FBX → BVH, modelo do pescador) e o .blend
-  gl_view.py     desenho OpenGL (QOpenGLWidget): fortaleza, cristais, robô e sombra
+  scenery.py     a vila açoriana em volta do largo (modelos hierárquicos, texturas pintadas)
+  gl_shapes.py   sólidos unitários, pilha de matrizes ao vivo ou "assada", texturas
+  fish_models.py os peixes do jogo: douradas e atuns (modelos hierárquicos, cauda que balança)
+  gl_view.py     desenho OpenGL (QOpenGLWidget): câmera, luz, sombras, personagem e peixes
   main.py        janela, relógio e teclado
 tests/           testes do núcleo (os do Trabalho 4.0 em tests/trabalho4/)
 ```

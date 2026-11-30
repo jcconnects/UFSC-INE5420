@@ -52,6 +52,8 @@ class Animator:
         self._target_heading: float | None = None  # where steering points the robot
         self._steered = gait  # the gait the controls ask for; a jump hands back to it
         self._jump_left = 0.0  # seconds until a jump under way has landed and stood up
+        self._carry = 0.0  # m/s the body had when it jumped, given back to it in the air
+        self._jump_waiting = False  # asked to jump between running steps: jump at the next foot-down
         self._blend_time = BLEND_TIME
         self._soles = self._soles_under_pelvis(self.pose)
         self.height = self._ground_height(self._soles)
@@ -76,9 +78,18 @@ class Animator:
             self.set_gait(self._steered)
 
     def jump(self) -> None:
-        """Jump on both feet, then carry on as steered. Only from the ground."""
-        if self.gait is JUMP or self._airborne() or self.gait.support_leg(self.phase) is None:
+        """Jump on both feet, then carry on as steered. Asked between running steps, at the next foot-down.
+
+        The feet stay planted through the crouch, but the body flies at the
+        speed it had when it jumped: on the run, that is a long jump.
+        """
+        if self.gait is JUMP:
             return
+        if self._airborne() or self.gait.support_leg(self.phase) is None:
+            self._jump_waiting = True  # a jump needs a foot on the ground to push off
+            return
+        self._jump_waiting = False
+        self._carry = self.speed
         self.set_gait(JUMP, JUMP_BLEND_TIME)
         self.phase = JUMP_START
         self._jump_left = JUMP.period
@@ -119,6 +130,8 @@ class Animator:
         else:  # a flight, once started, lands on schedule even if the gait changed meanwhile
             if not self._airborne():
                 self._takeoff = (last_phase, self.height)
+                if self.gait is JUMP:
+                    self.speed = self._carry
             step = self.speed * dt
             self.height = self._flight_height()
         self._soles = soles
@@ -132,6 +145,8 @@ class Animator:
                 self.set_gait(self._steered)
         elif self._steered is IDLE and self.stride == 0.0 and self.gait is not IDLE and not self._airborne():
             self.set_gait(IDLE)  # the steps have shortened to nothing: stand
+        if self._jump_waiting:
+            self.jump()
 
     def place(self, stack) -> None:
         """Put the pelvis where the body is, on any matrix stack (OpenGL's or MatrixStack)."""

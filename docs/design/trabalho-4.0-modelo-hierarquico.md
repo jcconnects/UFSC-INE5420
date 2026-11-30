@@ -2,7 +2,7 @@
 
 Bípede animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e **parado**,
 dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular), num jogo: pegar os
-cristais espalhados pelo pátio de uma fortaleza, contra o relógio. Dois personagens, trocados com **C**:
+peixes — douradas e atuns — espalhados pelo largo de uma vila piscatória açoriana, contra o relógio. Dois personagens, trocados com **C**:
 um **pescador açoriano modelado no Blender e movido pela captura de movimentos da turma** e o **robô
 procedural**, com marchas por trajetória dos pés e cinemática inversa. Como rodar e roteiro da
 demonstração: [`docs/executar.md`](../executar.md#trabalho-40--bípede-animado-modelos-hierárquicos).
@@ -24,10 +24,14 @@ trabalho4/
     animator.py   estado no mundo: fase, pose, transição, direção, passo, pulo, posição/rumo, pés ancorados, voo
     bvh.py        leitura de captura de movimentos BVH; cada junta vira uma cadeia de juntas de um eixo
     mocap.py      trechos da captura como marchas (laço sem emenda, movimento da raiz) e o MocapAnimator
+    rotation.py   mistura de orientações das juntas pelo arco mais curto (quatérnios, slerp)
     parts.py      peças do modelo (OBJ/MTL), agrupadas pela junta em que se penduram
   fisherman.py    o pescador: trechos da captura escolhidos e o modelo do Blender
-  game.py         regras do jogo: cristais, alcance do personagem, relógio, muralhas
-  gl_view.py      QOpenGLWidget: câmera, chão, fortaleza, cristais, luz, sombra, desenho do personagem
+  game.py         regras do jogo: peixes, alcance do personagem, relógio, limites do largo
+  scenery.py      a vila açoriana: largo, cais, barcos, casas, igreja, moinho, gaivotas, texturas
+  gl_shapes.py    sólidos unitários, a pilha de matrizes (OpenGL ou "assada" em Python), texturas
+  fish_models.py  os peixes do jogo: douradas e atuns, com a cauda que balança presa ao corpo
+  gl_view.py      QOpenGLWidget: câmera, luz, névoa, sombras, desenho do personagem e dos peixes
   main.py         janela, relógio (~60 fps), teclado (direção relativa à câmera), troca de personagem
   assets/         fisherman.obj/.mtl (modelo) e mocap/*.bvh (capturas)
   blender/        fbx_to_bvh.py, make_fisherman.py e fisherman.blend
@@ -180,9 +184,12 @@ A cada quadro (`update(dt)`): avança a fase, calcula a pose da marcha e posicio
   mudam o tamanho do passo, não a marcha: ao partir, os passos começam no lugar e se alongam em 0,6 s; ao
   parar, encurtam até zero e só então o robô fica de pé. O passo só muda com no máximo um pé no chão —
   com os dois apoiados, os dois teriam de concordar. Parar leva ~0,4 m andando e ~0,9 m correndo.
-- **Pulo.** `jump()` só vale com um pé no chão: um cross-fade rápido (0,12 s, para não engolir o
+- **Pulo.** `jump()` precisa de um pé no chão para impulsionar: pedido no ar, entre duas passadas da
+  corrida, espera o próximo toque do pé. Um cross-fade rápido (0,12 s, para não engolir o
   agachamento) leva à marcha de pulo, que roda um ciclo e devolve o robô ao que a direção pedir —
-  andar, correr ou ficar parado — começando com os passos no lugar.
+  andar, correr ou ficar parado — começando com os passos no lugar. Os pés ficam cravados no
+  agachamento, mas no ar o corpo voa à velocidade que tinha ao pular: correndo, é um salto em distância
+  (~1,8 m de voo).
 
 ## Controles (`main.py`)
 
@@ -194,12 +201,12 @@ são esquecidas (a soltura não chegaria) e o robô para.
 
 ## O jogo (`game.py`)
 
-Doze cristais no pátio: oito dourados num anel de 4 m, na altura da cintura, e quatro azuis num anel de
-7 m, a 2,1 m do chão. Um cristal é pego quando está a menos de 0,6 m do eixo do robô e dentro do seu
-alcance vertical — dos pés (1 m abaixo da pelve) ao topo da cabeça (0,9 m acima). Em pé a cabeça chega a
-~1,9 m, então os azuis só caem com um pulo, quando a pelve sobe ~35 cm. O relógio corre até o último
-cristal; **R** começa uma rodada nova. As muralhas ficam a 12 m do centro e seguram o robô dentro do
-pátio (encostado nelas, ele marcha no lugar).
+Doze peixes nadando no ar do largo: oito douradas num anel de 4 m, na altura da cintura, e quatro atuns
+num anel de 7 m, a 2,1 m do chão. Um peixe é pego quando está a menos de 0,6 m do eixo do personagem e
+dentro do seu alcance vertical — dos pés (1 m abaixo da pelve) ao topo da cabeça (0,9 m acima). Em pé a
+cabeça chega a ~1,9 m, então os atuns só caem com um pulo, quando a pelve sobe ~35 cm. O relógio corre
+até o último peixe; **R** começa uma rodada nova. O largo tem 24 m de lado: o cais de um lado e muros baixos de pedra
+nos outros três, a 12 m do centro, seguram o personagem dentro (encostado neles, ele marcha no lugar).
 
 ## O pescador: modelo do Blender e captura de movimentos
 
@@ -207,7 +214,7 @@ pátio (encostado nelas, ele marcha no lugar).
 
 **Personagem.** Original: um pescador açoriano estilizado — chapéu de palha com fita, barba, camisa
 listrada com as mangas arregaçadas, calça dobrada sobre botas amarelas de borracha, samburá de vime nas
-costas — tema da cultura local, como a fortaleza. Os Pokémon dos exemplos da disciplina não foram usados
+costas — tema da cultura local, como a vila em volta dele. Os Pokémon dos exemplos da disciplina não foram usados
 (são personagens com direitos autorais).
 
 **Captura de movimentos.** As capturas da turma de INE 5420 de 2018.1 (página "Trabalhando com Captura de
@@ -230,9 +237,17 @@ diferença RMS dos ângulos):
 | Marcha | Captura (2018.1) | Quadros | Duração | Velocidade | Diferença no laço |
 |---|---|---|---|---|---|
 | Parado | Cycle_Idle | 90–153 | 2,5 s | ~0 | 1,3° |
-| Andar | Cycle_WalkInit | 71–99 | 1,12 s (1 passada) | 1,47 m/s | 2,9° |
+| Andar | Cycle_WalkInit | 70–125 | 2,2 s (2 passadas) | 1,46 m/s | 4,5° |
 | Correr | Cycle_Walk_Turn001 | 123–143 | 0,8 s (1 passada) | 3,28 m/s | 6,4° |
-| Pular | Jump | 342–400 (uma vez) | 1,9 s | — | quadril 0,70 → 1,36 m |
+| Pular em movimento | Jump | 310–344 (uma vez) | 1,4 s | — | reto: quadril 0,69 → 1,38 m, 0,52 s no ar |
+| Pular parado | Jump | 352–400 (uma vez) | 1,9 s | — | com giro: uma volta inteira no ar, pousa virado 79° |
+
+A captura de pulo tem também dois saltos correndo (no ar nos quadros 206–216 e 602–611), mas sobem pouco
+(quadril a 1,16 m) e não alcançam os atuns. Por isso o pulo em movimento é um salto parado,
+mais alto, com a velocidade da corrida somada enquanto o corpo está no ar, como no robô: o que sobe
+reto. Parado, o pescador pula com o outro, que dá uma volta inteira no ar e pousa virado 79°; ao fim do
+trecho ele passa a olhar para onde pousou. O rumo e a frente do corpo capturado giram juntos, então
+nada se mexe na tela, e a transição seguinte não o desvira.
 
 **Reprodução** (`mocap.py`). Um trecho interpola entre quadros. O movimento da raiz é separado em três: o
 avanço ao longo da linha de deslocamento do trecho vira velocidade (o personagem anda para onde o jogador
@@ -240,7 +255,28 @@ mandar, à velocidade que o ator tinha), o desvio lateral e a altura ficam (o co
 O corpo capturado é girado para que essa linha seja a frente do personagem. Laços não têm emenda: nos
 últimos 8 quadros o trecho mistura-se com o mesmo instante um ciclo antes na captura, que leva direto ao
 primeiro quadro. `MocapAnimator` tem a mesma interface do `Animator` do robô (`steer`, `jump`, `update`,
-`place`): troca de trecho com cross-fade de 0,3 s e o pulo toca uma vez e devolve à marcha pedida.
+`place`): troca de trecho com cross-fade de 0,3 s; o pulo toca uma vez e devolve à marcha pedida. Mudar
+de ideia no meio de um cross-fade (soltar uma tecla e apertar outra, teclas opostas, um toque de Shift)
+parte do que está na tela: voltar à marcha que ainda está sumindo a retoma de onde ela está, sem
+recomeçar a passada; ir a uma terceira parte da pose da tela, parada, como faz o robô. As misturas —
+entre dois quadros da captura, na emenda do laço e de um trecho para outro — giram cada junta pelo arco
+mais curto (`rotation.py`): cada junta vira um quatérnio, os dois se misturam
+por slerp e o resultado volta a ângulos nos mesmos eixos. Misturar ângulo por ângulo falhava porque a
+mesma orientação tem dois jeitos de escrever os ângulos e as capturas nem sempre usam o mesmo: o
+antebraço da corrida está escrito (107°, −101°, 136°) e o do andar (−12°, −21°, 3°), e no meio da mistura
+a mão dava um salto de 40–60 cm num quadro. Entre dois quadros o problema aparecia no pulo com giro: a
+volta do quadril passa pelo travamento de eixos (Y = −90°) e os pés davam um tranco de 19 cm. Cada
+trecho marca, quadro a quadro, quando o corpo está no ar (a junta mais baixa a mais de 6 cm do chão); no
+pulo, só nesses quadros o personagem segue à velocidade que tinha ao pular, então freia no agachamento e
+voa à frente, sem os pés deslizarem no chão. Virar pivota o corpo
+sobre a junta de pé que está no chão (a mais baixa): numa curva de 90° andando, o pé apoiado desliza
+3 cm no total, o mesmo que a própria captura em linha reta (girando em torno da pelve eram 44 cm).
+
+A corrida tem uma passada só porque as capturas do Joao correm em linha reta por no máximo uma passada e
+meia; encadear passadas de trechos diferentes deixa emendas de ~22°. A captura do Luca (2017.1) tem uma
+corrida reta de 2 s e as mesmas juntas, mas a pose de repouso do esqueleto dele é outra (virada e com as
+pernas para cima): copiar os ângulos daria poses erradas, e transferi-los exigiria converter as rotações
+entre as poses de repouso.
 
 **Modelo no Blender** (`make_fisherman.py`, rodado sem interface). O script lê a captura de andar, calcula a
 pose de repouso do esqueleto (T-pose: todos os ângulos zero) e monta o pescador com primitivas do Blender
@@ -251,15 +287,50 @@ list no referencial que o percurso push/pop acabou de montar.
 
 ## Desenho (OpenGL)
 
-Pipeline fixo: luz direcional com `GL_COLOR_MATERIAL`, `GL_NORMALIZE` (as caixas são cubos escalados),
-cubo, chão quadriculado e fortaleza em display lists. A fortaleza — no estilo das fortalezas coloniais
-da Ilha: muralhas de pedra com ameias, uma guarita em cada canto, um portão — também é um modelo
-hierárquico: uma muralha com a guarita do canto é modelada uma vez e girada de 90° em 90° pela pilha de
-matrizes. As muralhas são baixas (1,3 m) para a câmera enxergar por cima delas. Os cristais giram e
-flutuam. O chão acompanha o robô em múltiplos de dois ladrilhos,
-parecendo infinito. A **sombra** é o mesmo percurso hierárquico desenhado sob uma matriz que projeta tudo
-no chão na direção da luz (sombra planar projetada): os pés encostam nela ao pisar e se afastam dela nas
-fases aéreas da corrida. A câmera orbita o robô (arrastar) e o segue.
+![A vila: o largo, a igreja, os barcos no cais](trabalho-4.0-vila.png)
+
+Pipeline fixo: luz direcional com `GL_COLOR_MATERIAL` e `GL_NORMALIZE` (os sólidos são unitários e
+escalados), névoa linear que funde as colinas, o mar e o Pico no horizonte, e uma cúpula de céu em
+degradê desenhada atrás de tudo. A câmera orbita o personagem (arrastar) e o segue.
+
+**Os peixes** (`fish_models.py`) também são modelos hierárquicos: o corpo, com olhos e barbatanas, e a
+cauda pendurada no fim do corpo. A dourada é alta e achatada, dourada, com a faixa de ouro na testa que
+lhe dá o nome e a cauda bifurcada; o atum é um torpedo de dorso azul-escuro e ventre prateado, com as
+pínulas amarelas e a cauda em meia-lua. Cada um nada no ar em volta do seu lugar: dá voltas pequenas,
+sobe e desce, o corpo ondula e a cauda balança mais — o atum mais devagar. Corpo e cauda são assados
+uma vez (coloridos e sem cor, para a sombra), e a sombra no chão mostra onde ficar para pular até um
+atum.
+
+**A vila** (`scenery.py`), no tema do pescador — e da herança açoriana das vilas de pescadores da Ilha. O
+largo onde se joga é de calçada portuguesa — ondas de basalto negro sobre calcário branco, moldura e rosa
+dos ventos — e abre para o cais: muro de basalto, meio-fio, cabeços de amarração, barcos de pesca
+amarrados, um molhe com enrocamento e farol. Nos outros três lados, muros baixos de pedra seca com
+hortênsias e, além da rua de paralelepípedos, casas caiadas com cunhais, soco, cornija e molduras de
+basalto, portas e janelas coloridas e telhado de telha; a igreja com pilastras de basalto, frontão, óculo
+e torre sineira; redes a secar, covos, caixas e barris no cais. Mais longe, um moinho de vento num monte,
+criptomérias, pastos divididos por muros de pedra, vacas e, do outro lado do mar, o cone do Pico entre
+nuvens.
+
+Tudo é modelo hierárquico, como os personagens: sólidos unitários (cubo, cilindro, cone, esfera, empena)
+colocados pela pilha de matrizes, partes penduradas em partes. Uma casa é paredes, cunhais, janelas,
+porta, telhado e chaminé no referencial da casa; cada casa é a mesma função posta num lugar e girada para
+a rua. As velas do moinho giram no eixo preso ao capelo; a asa da gaivota bate no ombro e a ponta dobra no
+pulso; o barco arfa, balança e caturra e leva consigo bancos e mastro ou casaria. As texturas (calçada,
+paralelepípedos, pasto, mar, basalto, telha) são pintadas no início com `QPainter` e enviadas com
+mipmaps; a do mar desliza pela matriz de textura, e as ondas andam.
+
+**Cena parada "assada"** (`gl_shapes.py`). As mesmas funções de modelagem rodam de dois jeitos. Ao vivo,
+cada `push`/`translate`/`rotate`/`scale` vai para a pilha do OpenGL — assim são desenhados a cada quadro
+os barcos, as velas e as gaivotas. Assadas, vão para uma pilha de matrizes em Python que leva os vértices
+de cada sólido para o mundo (as normais pela inversa transposta); tudo é agrupado por textura e gravado
+com vertex arrays em poucas display lists. Com milhares de sólidos colocados, o quadro caiu de ~14 ms
+(uma `glCallList` por sólido) para ~7 ms.
+
+**Sombras.** O personagem e a vila (casas, igreja, muros, hortênsias...) são redesenhados sob uma matriz
+que projeta tudo no chão na direção da luz (sombra planar projetada), numa cor escura translúcida: os pés
+encostam na sombra ao pisar e se afastam dela nas fases aéreas da corrida. O stencil buffer deixa a sombra
+cair só no chão — o mar não a recebe — e escurecer cada ponto uma vez só, mesmo onde duas sombras se
+sobrepõem.
 
 ## Testes (`uv run pytest tests/trabalho4`)
 
@@ -280,14 +351,21 @@ para o pescador, combinadas antes de começar:
    (um salto tem o mesmo tamanho em qualquer taxa de quadros) e sem o pé no chão deslizar; virar
    pivotando no pé apoiado; parar; direção (andar e correr para um rumo, girar pelo lado mais curto a
    velocidade limitada); partir e parar sem passo para trás nem pé arrastado; pulo (tempo no ar, altura,
-   pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar).
-4. **Jogo** (`Game`): andar até um cristal o pega; o alto só com pulo, também para o pescador com o pulo
-   capturado; o relógio para quando todos foram pegos; as muralhas seguram o personagem.
+   pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar; correndo, voa mais de 1 m e sai
+   apertado em qualquer instante da passada); um quadro de tempo zero não muda nada.
+4. **Jogo** (`Game`): andar até um peixe o pega; o atum, lá no alto, só com pulo, também para o
+   pescador com o pulo capturado; pulando correndo, os dois personagens pegam o atum; o relógio para
+   quando todos foram pegos; o cais e os muros seguram o personagem.
 5. **BVH** (`load_bvh`): hierarquia sem o prefixo e quadros; a raiz move e gira os filhos, em metros;
    rotações na ordem dos canais.
 6. **Reprodução** (`Clip`, `MocapAnimator`): velocidade e linha de deslocamento tiradas da raiz; laço sem
    emenda mesmo quando o fim difere do início; o personagem anda para o rumo pedido à velocidade do
-   trecho; o pulo toca uma vez e devolve à marcha pedida.
+   trecho; o pulo toca uma vez e devolve à marcha pedida; em movimento o pulo leva a velocidade de antes
+   só enquanto o corpo está no ar; o pescador vira em torno do pé apoiado; mudar de ideia no meio de um
+   cross-fade não dá salto na pose; a mistura gira cada junta pelo caminho mais curto, mesmo com os
+   ângulos das duas capturas escritos de jeitos diferentes, e também entre dois quadros da captura;
+   parado, o pulo é o giro, e depois dele o personagem fica virado para onde pousou, sem desvirar nem
+   sair do lugar.
 7. **Peças** (`load_parts`): faces agrupadas por junta, com cor e normal; toda peça do pescador pendura-se
    numa junta do esqueleto capturado.
 
@@ -295,15 +373,16 @@ A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 
 ## Limitações conhecidas
 
-- O pulo é parado, com os dois pés: pular andando ou correndo freia o corpo e salta no lugar (não há salto
-  em distância). Disparado no meio de uma passada, o pé de trás junta-se ao da frente com um arrasto de
-  2–3 cm.
+- Robô: o pulo é com os dois pés; pular correndo freia o corpo no agachamento e só então voa à frente.
+  Disparado no meio de uma passada, o pé de trás junta-se ao da frente com um arrasto de 2–3 cm.
 - Parar ainda balança o corpo alguns milímetros para trás enquanto os pés rolam marchando no lugar.
+- Vila: nada nela tem colisão, por isso o largo fica livre e os limites são só o cais e os muros.
+  Afastada (roda do mouse) perto da borda do largo, a câmera pode ficar atrás de uma casa.
 - Pescador: as peças são rígidas, presas aos ossos (sem pele que deforma), então as articulações mostram
-  as emendas. As trocas de trecho misturam ângulos de Euler (aproximação boa para 0,3 s). Ao virar, o
-  corpo gira em torno da pelve, e o pé no chão pode escorregar um pouco. O pulo capturado é parado: andar
-  ou correr para e salta no lugar. Os trechos são de um só ator e curtos (uma passada), por isso andar e
-  correr repetem o mesmo passo.
+  as emendas. As trocas de trecho misturam as orientações das juntas, não as posições dos pés: durante a
+  mistura um pé pode escorregar. A corrida repete uma passada só (ver acima). Pular em movimento freia o
+  pescador no agachamento antes de voar, como o robô: o salto correndo capturado não chega aos atuns. Começado, o pulo vai até o fim: 1,4 s em movimento, 1,9 s o giro, que termina com ele se
+  assentando depois de pousar.
 - Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé. O robô se apoia no pé
   que estiver no chão, que pode não ser o pé de apoio da nova marcha: esse fica no ar (até ~8 cm no meio
   da troca) e só pousa quando a mistura termina. O pé que começa a se erguer ainda raspa no chão até

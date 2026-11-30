@@ -252,6 +252,22 @@ def test_jumping_again_in_mid_air_does_nothing():
     assert robot.phase == phase
 
 
+def test_a_jump_pressed_at_any_moment_of_a_running_stride_takes_off():
+    for delay in (i * RUN.period / 10 for i in range(10)):  # across a whole stride, its flights included
+        robot = Animator()
+        robot.steer(0.0, run=True)
+        for _ in range(round((2.0 + delay) / DT)):
+            robot.update(DT)
+
+        robot.jump()
+        peak = 0.0
+        for _ in range(round(1.2 / DT)):
+            robot.update(DT)
+            peak = max(peak, robot.height)
+
+        assert peak > 1.3, delay  # m of pelvis: a jump's, far above a running step's
+
+
 def test_a_jump_lands_into_whatever_the_controls_ask_for_by_then():
     robot = Animator()
     robot.jump()
@@ -318,3 +334,22 @@ def test_a_frame_of_no_time_changes_nothing():
     robot.update(0.0)
 
     assert (robot.x, robot.z, robot.height, robot.speed, robot.phase, robot.pose) == approx(before)
+
+
+def test_jumping_on_the_run_carries_the_robot_forward_through_the_air():
+    robot = Animator()
+    robot.steer(0.0, run=True)
+    for _ in range(round(2.0 / DT)):
+        robot.update(DT)
+
+    robot.jump()
+    start = robot.z
+    flight = 0.0
+    for _ in range(round(1.5 / DT)):
+        z = robot.z
+        robot.update(DT)
+        if min(point[1] for foot in robot.sole_points().values() for point in foot) > 0.01:
+            flight += robot.z - z
+
+    assert flight > 1.0  # m covered in the air: a long jump, not a hop in place
+    assert robot.z - start > 1.0

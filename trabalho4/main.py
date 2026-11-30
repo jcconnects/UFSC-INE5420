@@ -8,7 +8,7 @@ Run from the repository root:
     uv run python -m trabalho4.main
 
 Hold W/A/S/D or the arrows to walk that way on the screen (hold Shift to run);
-let go to stop. Space jumps. Collect every crystal -- the high ones need a
+let go to stop. Space jumps. Catch every fish -- the tunas up high need a
 jump -- against the clock; R starts a new round. Drag to orbit the camera,
 wheel to zoom.
 """
@@ -44,7 +44,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Trabalho 4.0 - Biped robot (hierarchical model)")
+        self.setWindowTitle("Trabalho 4.0 - Azorean fisherman and biped robot (hierarchical models)")
         self.robot = Animator()
         self.fisherman, parts = load_fisherman()
         self.animator: Animator | MocapAnimator = self.fisherman
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         self.game.update(self.animator, dt)
         self.view.update()
         game = self.game
-        score = f"crystals {game.score}/{len(game.crystals)}  {game.time:5.1f} s"
+        score = f"fish {game.score}/{len(game.fish)}  {game.time:5.1f} s"
         if game.won:
             score += "  ALL COLLECTED!"
         who = "fisherman (mocap)" if self.animator is self.fisherman else "robot (procedural)"
@@ -106,6 +106,7 @@ class MainWindow(QMainWindow):
 def main() -> None:
     surface = QSurfaceFormat()
     surface.setDepthBufferSize(24)
+    surface.setStencilBufferSize(8)  # keeps the shadows on the land
     surface.setSamples(4)  # antialiasing
     QSurfaceFormat.setDefaultFormat(surface)
     app = QApplication(sys.argv)
