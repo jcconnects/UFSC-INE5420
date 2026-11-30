@@ -1,8 +1,11 @@
-# Trabalho 4.0 — Modelo hierárquico de um robô bípede
+# Trabalho 4.0 — Modelo hierárquico de um bípede
 
-Robô humanoide animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e
-**parado**, dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular), num jogo:
-pegar os cristais espalhados pelo pátio de uma fortaleza, contra o relógio. Como rodar e roteiro da demonstração: [`docs/executar.md`](../executar.md#trabalho-40--robô-bípede-modelos-hierárquicos).
+Bípede animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e **parado**,
+dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular), num jogo: pegar os
+cristais espalhados pelo pátio de uma fortaleza, contra o relógio. Dois personagens, trocados com **C**:
+um **pescador açoriano modelado no Blender e movido pela captura de movimentos da turma** e o **robô
+procedural**, com marchas por trajetória dos pés e cinemática inversa. Como rodar e roteiro da
+demonstração: [`docs/executar.md`](../executar.md#trabalho-40--bípede-animado-modelos-hierárquicos).
 
 ## Escolhas
 
@@ -19,10 +22,17 @@ trabalho4/
     skeleton.py   árvore de juntas, medidas da perna, o percurso push/pop e uma pilha de matrizes em Python puro
     gaits.py      marchas: tempo da passada, trajetória dos pés + cinemática inversa, curvas
     animator.py   estado no mundo: fase, pose, transição, direção, passo, pulo, posição/rumo, pés ancorados, voo
-  game.py         regras do jogo: cristais, alcance do robô, relógio, muralhas
-  gl_view.py      QOpenGLWidget: câmera, chão, fortaleza, cristais, luz, sombra, desenho do robô
-  main.py         janela, relógio (~60 fps) e teclado (direção relativa à câmera)
-tests/trabalho4/  test_skeleton.py, test_gaits.py, test_animator.py, test_game.py
+    bvh.py        leitura de captura de movimentos BVH; cada junta vira uma cadeia de juntas de um eixo
+    mocap.py      trechos da captura como marchas (laço sem emenda, movimento da raiz) e o MocapAnimator
+    parts.py      peças do modelo (OBJ/MTL), agrupadas pela junta em que se penduram
+  fisherman.py    o pescador: trechos da captura escolhidos e o modelo do Blender
+  game.py         regras do jogo: cristais, alcance do personagem, relógio, muralhas
+  gl_view.py      QOpenGLWidget: câmera, chão, fortaleza, cristais, luz, sombra, desenho do personagem
+  main.py         janela, relógio (~60 fps), teclado (direção relativa à câmera), troca de personagem
+  assets/         fisherman.obj/.mtl (modelo) e mocap/*.bvh (capturas)
+  blender/        fbx_to_bvh.py, make_fisherman.py e fisherman.blend
+tests/trabalho4/  test_skeleton.py, test_gaits.py, test_animator.py, test_game.py,
+                  test_bvh.py, test_mocap.py, test_parts.py
 ```
 
 ## A hierarquia
@@ -191,6 +201,54 @@ alcance vertical — dos pés (1 m abaixo da pelve) ao topo da cabeça (0,9 m ac
 cristal; **R** começa uma rodada nova. As muralhas ficam a 12 m do centro e seguram o robô dentro do
 pátio (encostado nelas, ele marcha no lugar).
 
+## O pescador: modelo do Blender e captura de movimentos
+
+![O pescador no Blender, na pose de repouso do esqueleto capturado](trabalho-4.0-pescador.png)
+
+**Personagem.** Original: um pescador açoriano estilizado — chapéu de palha com fita, barba, camisa
+listrada com as mangas arregaçadas, calça dobrada sobre botas amarelas de borracha, samburá de vime nas
+costas — tema da cultura local, como a fortaleza. Os Pokémon dos exemplos da disciplina não foram usados
+(são personagens com direitos autorais).
+
+**Captura de movimentos.** As capturas da turma de INE 5420 de 2018.1 (página "Trabalhando com Captura de
+Movimentos" da disciplina) vêm em FBX. `trabalho4/blender/fbx_to_bvh.py` as importa no Blender — com
+*Automatic Bone Orientation*, como no tutorial da disciplina — e exporta em BVH, o formato texto de
+captura de movimentos que o programa lê. Foram usadas quatro capturas do mesmo ator, com esqueleto
+idêntico (mesmos ossos e comprimentos), o mesmo sobre o qual o modelo foi construído.
+
+**Leitura do BVH** (`bvh.py`). HIERARCHY aninha as juntas, cada uma com OFFSET e CHANNELS; MOTION traz os
+quadros. Uma junta com canais de posição usa-os no lugar do OFFSET (na raiz, é a posição na sala);
+rotações aplicam-se na ordem dos canais; centímetros viram metros; o prefixo da captura
+(`Joao:Solving:`) cai. Cada junta BVH vira uma **cadeia de juntas de um eixo**, uma por canal de rotação:
+o mesmo `traverse` com push/pop e a mesma `MatrixStack` do robô posam o esqueleto capturado, sem código
+novo de hierarquia.
+
+**Trechos usados como marchas** (`fisherman.py`), escolhidos pelo perfil de velocidade da raiz (trechos
+retos e estáveis) e, nos laços, terminando no quadro cuja pose mais se parece com a do início (menor
+diferença RMS dos ângulos):
+
+| Marcha | Captura (2018.1) | Quadros | Duração | Velocidade | Diferença no laço |
+|---|---|---|---|---|---|
+| Parado | Cycle_Idle | 90–153 | 2,5 s | ~0 | 1,3° |
+| Andar | Cycle_WalkInit | 71–99 | 1,12 s (1 passada) | 1,47 m/s | 2,9° |
+| Correr | Cycle_Walk_Turn001 | 123–143 | 0,8 s (1 passada) | 3,28 m/s | 6,4° |
+| Pular | Jump | 342–400 (uma vez) | 1,9 s | — | quadril 0,70 → 1,36 m |
+
+**Reprodução** (`mocap.py`). Um trecho interpola entre quadros. O movimento da raiz é separado em três: o
+avanço ao longo da linha de deslocamento do trecho vira velocidade (o personagem anda para onde o jogador
+mandar, à velocidade que o ator tinha), o desvio lateral e a altura ficam (o corpo continua balançando).
+O corpo capturado é girado para que essa linha seja a frente do personagem. Laços não têm emenda: nos
+últimos 8 quadros o trecho mistura-se com o mesmo instante um ciclo antes na captura, que leva direto ao
+primeiro quadro. `MocapAnimator` tem a mesma interface do `Animator` do robô (`steer`, `jump`, `update`,
+`place`): troca de trecho com cross-fade de 0,3 s e o pulo toca uma vez e devolve à marcha pedida.
+
+**Modelo no Blender** (`make_fisherman.py`, rodado sem interface). O script lê a captura de andar, calcula a
+pose de repouso do esqueleto (T-pose: todos os ângulos zero) e monta o pescador com primitivas do Blender
+em volta dos ossos — 52 peças, cada uma marcada com a junta em que se pendura. Exporta cada peça em OBJ no
+**referencial da sua junta** (na pose de repouso os referenciais são só translações) com as cores no MTL,
+salva `fisherman.blend` e renderiza a prévia acima. No programa, cada junta com peça desenha a sua display
+list no referencial que o percurso push/pop acabou de montar.
+
 ## Desenho (OpenGL)
 
 Pipeline fixo: luz direcional com `GL_COLOR_MATERIAL`, `GL_NORMALIZE` (as caixas são cubos escalados),
@@ -205,7 +263,8 @@ fases aéreas da corrida. A câmera orbita o robô (arrastar) e o segue.
 
 ## Testes (`uv run pytest tests/trabalho4`)
 
-Três seams combinadas antes de escrever os testes, e uma quarta para o jogo, acrescentada no fim:
+Três seams combinadas antes de escrever os testes, uma quarta para o jogo, acrescentada depois, e três
+para o pescador, combinadas antes de começar:
 
 1. **Esqueleto** (`build_biped`, `joint_frames`): flexionar o quadril leva a perna inteira para a frente;
    o joelho dobra no referencial já girado pelo quadril; mover uma junta não mexe nas outras (push/pop);
@@ -222,8 +281,15 @@ Três seams combinadas antes de escrever os testes, e uma quarta para o jogo, ac
    pivotando no pé apoiado; parar; direção (andar e correr para um rumo, girar pelo lado mais curto a
    velocidade limitada); partir e parar sem passo para trás nem pé arrastado; pulo (tempo no ar, altura,
    pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar).
-4. **Jogo** (`Game`): andar até um cristal o pega; o alto só com pulo; o relógio para quando todos foram
-   pegos; as muralhas seguram o robô.
+4. **Jogo** (`Game`): andar até um cristal o pega; o alto só com pulo, também para o pescador com o pulo
+   capturado; o relógio para quando todos foram pegos; as muralhas seguram o personagem.
+5. **BVH** (`load_bvh`): hierarquia sem o prefixo e quadros; a raiz move e gira os filhos, em metros;
+   rotações na ordem dos canais.
+6. **Reprodução** (`Clip`, `MocapAnimator`): velocidade e linha de deslocamento tiradas da raiz; laço sem
+   emenda mesmo quando o fim difere do início; o personagem anda para o rumo pedido à velocidade do
+   trecho; o pulo toca uma vez e devolve à marcha pedida.
+7. **Peças** (`load_parts`): faces agrupadas por junta, com cor e normal; toda peça do pescador pendura-se
+   numa junta do esqueleto capturado.
 
 A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 
@@ -233,6 +299,11 @@ A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
   em distância). Disparado no meio de uma passada, o pé de trás junta-se ao da frente com um arrasto de
   2–3 cm.
 - Parar ainda balança o corpo alguns milímetros para trás enquanto os pés rolam marchando no lugar.
+- Pescador: as peças são rígidas, presas aos ossos (sem pele que deforma), então as articulações mostram
+  as emendas. As trocas de trecho misturam ângulos de Euler (aproximação boa para 0,3 s). Ao virar, o
+  corpo gira em torno da pelve, e o pé no chão pode escorregar um pouco. O pulo capturado é parado: andar
+  ou correr para e salta no lugar. Os trechos são de um só ator e curtos (uma passada), por isso andar e
+  correr repetem o mesmo passo.
 - Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé. O robô se apoia no pé
   que estiver no chão, que pode não ser o pé de apoio da nova marcha: esse fica no ar (até ~8 cm no meio
   da troca) e só pousa quando a mistura termina. O pé que começa a se erguer ainda raspa no chão até

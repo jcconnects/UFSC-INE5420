@@ -165,12 +165,19 @@ Desde o Trabalho 1.7 o mundo é 3D: todo tipo aceita `(x, y, z)`, e um `(x, y)` 
   20×20, linhas separadas por `;`; o SGI a divide sozinho em sub-matrizes 4×4:
   `(x11,y11,z11),(x12,y12,z12),...;(x21,y21,z21),(x22,y22,z22),...;...(xij,yij,zij)`
 
-## Trabalho 4.0 — Robô bípede (modelos hierárquicos)
+## Trabalho 4.0 — Bípede animado (modelos hierárquicos)
 
-Um robô humanoide modelado como uma hierarquia de juntas e animado em OpenGL (pipeline fixo, pilha de
+Um personagem bípede modelado como uma hierarquia de juntas e animado em OpenGL (pipeline fixo, pilha de
 matrizes `glPushMatrix`/`glPopMatrix`), com os dois movimentos pedidos — **andar** e **correr** — e mais
-**pular** e **parado** — e um jogo: pegar todos os cristais no pátio de uma fortaleza, contra o relógio. É
-um programa à parte do SGI; rode da raiz do repositório:
+**pular** e **parado** — e um jogo: pegar todos os cristais no pátio de uma fortaleza, contra o relógio.
+São dois personagens, trocados com **C**:
+
+- **Pescador açoriano** (o padrão): personagem original **modelado no Blender** e movido pela **captura de
+  movimentos da turma** (INE 5420, 2018.1): parado, andar, correr e pular são trechos dessas capturas.
+- **Robô**: o mesmo esqueleto procedural do começo do trabalho, com marchas por trajetória dos pés e
+  cinemática inversa.
+
+É um programa à parte do SGI; rode da raiz do repositório:
 
 ```bash
 uv run python -m trabalho4.main
@@ -183,37 +190,57 @@ uv run python -m trabalho4.main
 | **Parar** | soltar as teclas de direção |
 | **Pular** | **Espaço** |
 | **Nova rodada** | **R** |
+| **Trocar personagem** | **C** (pescador ↔ robô) |
 | **Orbitar a câmera** | arrastar com o botão esquerdo |
 | **Zoom** | scroll do mouse |
 
-O robô gira até o lado pedido (360°/s) enquanto anda. A barra de status mostra a marcha atual e a
-velocidade; a câmera acompanha o robô. Se a janela perde o foco, o robô para.
+O personagem gira até o lado pedido (360°/s) enquanto anda. A barra de status mostra o personagem, a
+marcha atual e a velocidade; a câmera acompanha o personagem. Se a janela perde o foco, ele para.
 
 Roteiro rápido:
 
-1. Parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
+1. O **pescador** abre parado, respirando como o ator da captura. Ande (**W**), corra (**Shift**) e pule
+   (**Espaço**): cada marcha é um trecho da captura de movimentos, em laço sem emenda, e o personagem
+   desloca-se com a velocidade que o ator tinha na captura. As peças do modelo do Blender seguem os
+   ossos do esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes
+   descrevem o robô.
+2. Robô parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
    pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
-2. Segure **W** (andar, ~1,1 m/s): os passos começam no lugar e se alongam; o pé de apoio fica cravado
+3. Segure **W** (andar, ~1,1 m/s): os passos começam no lugar e se alongam; o pé de apoio fica cravado
    no chão enquanto o corpo passa sobre ele (não patina), sempre há um pé no chão e, nas trocas de apoio,
    os dois; o quadril sobe e desce ~3 cm.
-3. Segure **Shift** também (correr, ~3,2 m/s): tronco inclinado, braços dobrados, joelho do balanço até
+4. Segure **Shift** também (correr, ~3,2 m/s): tronco inclinado, braços dobrados, joelho do balanço até
    ~110°. Na sombra aparece a **fase aérea**: duas vezes por passada os dois pés saem do chão.
-4. Solte as teclas: os passos encurtam até o robô parar de pé, sem voltar para trás nem arrastar o pé
+5. Solte as teclas: os passos encurtam até o robô parar de pé, sem voltar para trás nem arrastar o pé
    (~0,4 m andando, ~0,9 m correndo). Alterne andar e correr a qualquer instante: a pose passa de uma
    marcha à outra suavemente e, se o robô estiver no ar, ele completa o voo antes de pousar.
-5. **A**/**D** e as diagonais: o robô vira para o lado pedido girando sobre o pé apoiado. Arraste para ver
+6. **A**/**D** e as diagonais: o robô vira para o lado pedido girando sobre o pé apoiado. Arraste para ver
    de frente, de lado ou de cima — as direções seguem a câmera.
-6. **Espaço**: salto com os dois pés — agacha com os braços para trás, impulsiona na ponta dos pés
+7. **Espaço**: salto com os dois pés — agacha com os braços para trás, impulsiona na ponta dos pés
    balançando os braços para cima, voa ~0,5 s (o quadril sobe ~35 cm, joelhos encolhidos), pousa
    amortecendo e volta ao que as teclas pedem.
-7. **Jogo:** o pátio é cercado por muralhas com ameias, guaritas nos cantos e um portão, no estilo das
+8. **Jogo:** o pátio é cercado por muralhas com ameias, guaritas nos cantos e um portão, no estilo das
    fortalezas coloniais da Ilha (a fortaleza também é montada com a pilha de matrizes: uma muralha com sua
    guarita, girada quatro vezes). Há 12 cristais: os 8 dourados, na altura da cintura, se pegam andando ou
    correndo; os 4 azuis estão alto demais e só com um pulo embaixo deles. A barra de status mostra os
    cristais e o tempo, que para quando todos foram pegos; **R** recomeça. As muralhas seguram o robô
    dentro do pátio.
 
-O desenho do modelo (hierarquia, marchas, cinemática inversa das pernas, ancoragem dos pés):
+O programa não precisa do Blender: o modelo (`trabalho4/assets/fisherman.obj`/`.mtl`) e as capturas em
+BVH (`trabalho4/assets/mocap/`) já estão no repositório. Para regerá-los com o Blender instalado:
+
+```bash
+blender -b --factory-startup --python trabalho4/blender/fbx_to_bvh.py -- captura.fbx captura.bvh
+```
+
+```bash
+blender -b --factory-startup --python trabalho4/blender/make_fisherman.py -- trabalho4/assets/mocap/walk.bvh trabalho4/assets/fisherman.obj trabalho4/blender/fisherman.blend
+```
+
+O arquivo `trabalho4/blender/fisherman.blend` abre o modelo no Blender.
+
+O desenho do modelo (hierarquia, marchas, cinemática inversa das pernas, ancoragem dos pés, captura de
+movimentos e o modelo do Blender):
 [`docs/design/trabalho-4.0-modelo-hierarquico.md`](design/trabalho-4.0-modelo-hierarquico.md).
 
 ## Rodar os testes
@@ -230,8 +257,8 @@ Os testes do Trabalho 4.0 (`tests/trabalho4/`) cobrem o núcleo do robô, també
 (composição das matrizes, isolamento push/pop), as marchas (antifase, laço sem saltos, braços contra as
 pernas, duty factors) e o animador (pé de apoio sem deslizar e no chão, ritmo constante, fase aérea,
 transições sem saltos nem pé deslizando, virar sobre o pé apoiado, direção pelas teclas, partir e
-parar sem passo para trás, salto) e as regras do jogo (pegar cristais, os altos só com pulo, relógio,
-muralhas).
+parar sem passo para trás, salto), as regras do jogo (pegar cristais, os altos só com pulo, relógio,
+muralhas) e o pescador (leitura de BVH, reprodução dos trechos da captura, peças do modelo nas juntas).
 
 ## Notas de ambiente
 
@@ -257,6 +284,9 @@ src/
 trabalho4/       Trabalho 4.0 (robô bípede), à parte do SGI
   hierarchy/     esqueleto, marchas e animador (Python puro, testável)
   game.py        regras do jogo: cristais, relógio, muralhas (Python puro, testável)
+  fisherman.py   o pescador: trechos da captura usados como marchas, modelo do Blender
+  assets/        modelo (OBJ/MTL) e capturas de movimento (BVH)
+  blender/       scripts do Blender (FBX → BVH, modelo do pescador) e o .blend
   gl_view.py     desenho OpenGL (QOpenGLWidget): fortaleza, cristais, robô e sombra
   main.py        janela, relógio e teclado
 tests/           testes do núcleo (os do Trabalho 4.0 em tests/trabalho4/)
