@@ -204,7 +204,7 @@ Roteiro rápido:
    passadas), e o personagem desloca-se com a velocidade que o ator tinha na captura. O pulo é o salto
    parado capturado, alto o bastante para os cristais azuis; andando ou correndo, ele freia no
    agachamento e voa à frente à velocidade que tinha, como o robô. Nas curvas ele gira sobre o pé
-   apoiado. As peças do modelo do Blender seguem os ossos do esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes
+   apoiado; trocar de direção ou de marcha no meio de uma transição continua de onde ela está. As peças do modelo do Blender seguem os ossos do esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes
    descrevem o robô.
 2. Robô parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
    pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
