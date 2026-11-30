@@ -1,7 +1,8 @@
 # Trabalho 4.0 — Modelo hierárquico de um robô bípede
 
 Robô humanoide animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e
-**parado**, dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular). Como rodar e roteiro da demonstração: [`docs/executar.md`](../executar.md#trabalho-40--robô-bípede-modelos-hierárquicos).
+**parado**, dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular), num jogo:
+pegar os cristais espalhados pelo pátio de uma fortaleza, contra o relógio. Como rodar e roteiro da demonstração: [`docs/executar.md`](../executar.md#trabalho-40--robô-bípede-modelos-hierárquicos).
 
 ## Escolhas
 
@@ -18,9 +19,10 @@ trabalho4/
     skeleton.py   árvore de juntas, medidas da perna, o percurso push/pop e uma pilha de matrizes em Python puro
     gaits.py      marchas: tempo da passada, trajetória dos pés + cinemática inversa, curvas
     animator.py   estado no mundo: fase, pose, transição, direção, passo, pulo, posição/rumo, pés ancorados, voo
-  gl_view.py      QOpenGLWidget: câmera, chão, luz, sombra, desenho do robô
+  game.py         regras do jogo: cristais, alcance do robô, relógio, muralhas
+  gl_view.py      QOpenGLWidget: câmera, chão, fortaleza, cristais, luz, sombra, desenho do robô
   main.py         janela, relógio (~60 fps) e teclado (direção relativa à câmera)
-tests/trabalho4/  test_skeleton.py, test_gaits.py, test_animator.py
+tests/trabalho4/  test_skeleton.py, test_gaits.py, test_animator.py, test_game.py
 ```
 
 ## A hierarquia
@@ -180,17 +182,30 @@ A janela guarda as teclas seguradas (ignorando a repetição automática). A cad
 `steer(None)`; Shift segurado pede correr; Espaço chama `jump()`. Se a janela perde o foco, as teclas
 são esquecidas (a soltura não chegaria) e o robô para.
 
+## O jogo (`game.py`)
+
+Doze cristais no pátio: oito dourados num anel de 4 m, na altura da cintura, e quatro azuis num anel de
+7 m, a 2,1 m do chão. Um cristal é pego quando está a menos de 0,6 m do eixo do robô e dentro do seu
+alcance vertical — dos pés (1 m abaixo da pelve) ao topo da cabeça (0,9 m acima). Em pé a cabeça chega a
+~1,9 m, então os azuis só caem com um pulo, quando a pelve sobe ~35 cm. O relógio corre até o último
+cristal; **R** começa uma rodada nova. As muralhas ficam a 12 m do centro e seguram o robô dentro do
+pátio (encostado nelas, ele marcha no lugar).
+
 ## Desenho (OpenGL)
 
 Pipeline fixo: luz direcional com `GL_COLOR_MATERIAL`, `GL_NORMALIZE` (as caixas são cubos escalados),
-cubo e chão quadriculado em display lists. O chão acompanha o robô em múltiplos de dois ladrilhos,
+cubo, chão quadriculado e fortaleza em display lists. A fortaleza — no estilo das fortalezas coloniais
+da Ilha: muralhas de pedra com ameias, uma guarita em cada canto, um portão — também é um modelo
+hierárquico: uma muralha com a guarita do canto é modelada uma vez e girada de 90° em 90° pela pilha de
+matrizes. As muralhas são baixas (1,3 m) para a câmera enxergar por cima delas. Os cristais giram e
+flutuam. O chão acompanha o robô em múltiplos de dois ladrilhos,
 parecendo infinito. A **sombra** é o mesmo percurso hierárquico desenhado sob uma matriz que projeta tudo
 no chão na direção da luz (sombra planar projetada): os pés encostam nela ao pisar e se afastam dela nas
 fases aéreas da corrida. A câmera orbita o robô (arrastar) e o segue.
 
 ## Testes (`uv run pytest tests/trabalho4`)
 
-Três seams, combinadas antes de escrever os testes:
+Três seams combinadas antes de escrever os testes, e uma quarta para o jogo, acrescentada no fim:
 
 1. **Esqueleto** (`build_biped`, `joint_frames`): flexionar o quadril leva a perna inteira para a frente;
    o joelho dobra no referencial já girado pelo quadril; mover uma junta não mexe nas outras (push/pop);
@@ -207,6 +222,8 @@ Três seams, combinadas antes de escrever os testes:
    pivotando no pé apoiado; parar; direção (andar e correr para um rumo, girar pelo lado mais curto a
    velocidade limitada); partir e parar sem passo para trás nem pé arrastado; pulo (tempo no ar, altura,
    pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar).
+4. **Jogo** (`Game`): andar até um cristal o pega; o alto só com pulo; o relógio para quando todos foram
+   pegos; as muralhas seguram o robô.
 
 A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 

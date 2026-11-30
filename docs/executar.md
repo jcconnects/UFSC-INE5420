@@ -169,7 +169,8 @@ Desde o Trabalho 1.7 o mundo é 3D: todo tipo aceita `(x, y, z)`, e um `(x, y)` 
 
 Um robô humanoide modelado como uma hierarquia de juntas e animado em OpenGL (pipeline fixo, pilha de
 matrizes `glPushMatrix`/`glPopMatrix`), com os dois movimentos pedidos — **andar** e **correr** — e mais
-**pular** e **parado**. É um programa à parte do SGI; rode da raiz do repositório:
+**pular** e **parado** — e um jogo: pegar todos os cristais no pátio de uma fortaleza, contra o relógio. É
+um programa à parte do SGI; rode da raiz do repositório:
 
 ```bash
 uv run python -m trabalho4.main
@@ -181,6 +182,7 @@ uv run python -m trabalho4.main
 | **Correr** | segurar **Shift** junto com a direção |
 | **Parar** | soltar as teclas de direção |
 | **Pular** | **Espaço** |
+| **Nova rodada** | **R** |
 | **Orbitar a câmera** | arrastar com o botão esquerdo |
 | **Zoom** | scroll do mouse |
 
@@ -204,6 +206,12 @@ Roteiro rápido:
 6. **Espaço**: salto com os dois pés — agacha com os braços para trás, impulsiona na ponta dos pés
    balançando os braços para cima, voa ~0,5 s (o quadril sobe ~35 cm, joelhos encolhidos), pousa
    amortecendo e volta ao que as teclas pedem.
+7. **Jogo:** o pátio é cercado por muralhas com ameias, guaritas nos cantos e um portão, no estilo das
+   fortalezas coloniais da Ilha (a fortaleza também é montada com a pilha de matrizes: uma muralha com sua
+   guarita, girada quatro vezes). Há 12 cristais: os 8 dourados, na altura da cintura, se pegam andando ou
+   correndo; os 4 azuis estão alto demais e só com um pulo embaixo deles. A barra de status mostra os
+   cristais e o tempo, que para quando todos foram pegos; **R** recomeça. As muralhas seguram o robô
+   dentro do pátio.
 
 O desenho do modelo (hierarquia, marchas, cinemática inversa das pernas, ancoragem dos pés):
 [`docs/design/trabalho-4.0-modelo-hierarquico.md`](design/trabalho-4.0-modelo-hierarquico.md).
@@ -222,7 +230,8 @@ Os testes do Trabalho 4.0 (`tests/trabalho4/`) cobrem o núcleo do robô, també
 (composição das matrizes, isolamento push/pop), as marchas (antifase, laço sem saltos, braços contra as
 pernas, duty factors) e o animador (pé de apoio sem deslizar e no chão, ritmo constante, fase aérea,
 transições sem saltos nem pé deslizando, virar sobre o pé apoiado, direção pelas teclas, partir e
-parar sem passo para trás, salto).
+parar sem passo para trás, salto) e as regras do jogo (pegar cristais, os altos só com pulo, relógio,
+muralhas).
 
 ## Notas de ambiente
 
@@ -247,7 +256,8 @@ src/
   main.py        ponto de entrada
 trabalho4/       Trabalho 4.0 (robô bípede), à parte do SGI
   hierarchy/     esqueleto, marchas e animador (Python puro, testável)
-  gl_view.py     desenho OpenGL (QOpenGLWidget)
+  game.py        regras do jogo: cristais, relógio, muralhas (Python puro, testável)
+  gl_view.py     desenho OpenGL (QOpenGLWidget): fortaleza, cristais, robô e sombra
   main.py        janela, relógio e teclado
 tests/           testes do núcleo (os do Trabalho 4.0 em tests/trabalho4/)
 ```
