@@ -2,8 +2,10 @@
 
 from pytest import approx
 
+from trabalho4.fisherman import load_fisherman
 from trabalho4.hierarchy.bvh import load_bvh
-from trabalho4.hierarchy.mocap import Clip, MocapAnimator
+from trabalho4.hierarchy.mocap import FEET, Clip, MocapAnimator
+from trabalho4.hierarchy.skeleton import MatrixStack, joint_frames, transform_point
 
 HEADER = """HIERARCHY
 ROOT Hips
@@ -90,3 +92,27 @@ def test_a_jump_plays_once_and_hands_back_to_the_steered_gait():
         character.update(1 / 60)
 
     assert character.gait.name == "idle"
+
+
+def _lowest_foot(character):
+    """World (x, z) and height of the lowest toe or ankle of a captured character."""
+    stack = MatrixStack()
+    character.place(stack)
+    frames = joint_frames(character.skeleton, character.pose, stack)
+    points = [transform_point(frames[joint], (0.0, 0.0, 0.0)) for joint in FEET if joint in frames]
+    return min(points, key=lambda point: point[1])
+
+
+def test_the_fisherman_turns_about_his_planted_foot():
+    fisherman, _ = load_fisherman()
+    fisherman.steer(0.0)
+    for _ in range(round(0.8 / (1 / 60))):
+        fisherman.update(1 / 60)
+    x, _, z = _lowest_foot(fisherman)
+
+    fisherman.turn(30.0)
+
+    after_x, _, after_z = _lowest_foot(fisherman)
+    assert (after_x, after_z) == approx((x, z), abs=1e-9)
+    assert fisherman.heading == approx(30.0)
+

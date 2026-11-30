@@ -11,7 +11,7 @@ into its first frame.
 
 `MocapAnimator` steers a captured character the way `Animator` steers the
 procedural robot -- same `steer`, `jump`, `update` and `place` -- cross-fading
-between clips when the gait changes.
+between clips when the gait changes and turning about the foot on the ground.
 """
 
 from __future__ import annotations
@@ -20,12 +20,13 @@ import math
 from dataclasses import dataclass
 
 from .bvh import Motion
-from .skeleton import Joint, joint_frames, transform_point
+from .skeleton import Joint, MatrixStack, Vec3, joint_frames, transform_point
 
 BLEND_TIME = 0.3  # seconds to cross-fade into a new clip
 TURN_RATE = 360.0  # degrees per second the character turns toward where it is steered
 SEAM_FRAMES = 8  # frames a looping clip spends blending its end into its start
 STAYS_PUT = 0.3  # m: a clip that travels less faces where its hips face
+FEET = ("LeftToeBase", "RightToeBase", "LeftFoot", "RightFoot")  # joints a turn can pivot on
 
 Pose = dict[str, float]
 
@@ -116,7 +117,14 @@ class MocapAnimator:
             self._switch(self.clips["jump"])
 
     def turn(self, degrees: float) -> None:
+        """Turn the heading, pivoting on the foot joint on the ground (the lowest one); positive turns left."""
+        feet = self._feet()
         self.heading = (self.heading + degrees) % 360.0
+        if feet:
+            planted = min(feet, key=lambda joint: feet[joint][1])
+            moved = self._feet()[planted]
+            self.x += feet[planted][0] - moved[0]
+            self.z += feet[planted][2] - moved[2]
 
     def update(self, dt: float) -> None:
         """Advance the animation by dt seconds."""
@@ -144,6 +152,13 @@ class MocapAnimator:
         stack.rotate(self.heading, 0.0, 1.0, 0.0)
         stack.translate(self._lateral, self.height, 0.0)
         stack.rotate(-self._facing, 0.0, 1.0, 0.0)  # the capture's line of travel becomes forward
+
+    def _feet(self) -> dict[str, Vec3]:
+        """Where the foot joints are in the world."""
+        stack = MatrixStack()
+        self.place(stack)
+        frames = joint_frames(self.skeleton, self.pose, stack)
+        return {joint: transform_point(frames[joint], (0.0, 0.0, 0.0)) for joint in FEET if joint in frames}
 
     def _switch(self, clip: Clip) -> None:
         if clip is not self.gait:
