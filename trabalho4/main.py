@@ -8,7 +8,7 @@ Run from the repository root:
     uv run python -m trabalho4.main
 
 Hold W/A/S/D or the arrows to walk that way on the screen (hold Shift to run);
-let go to stop. Space jumps. Collect every crystal -- the high ones need a
+let go to stop. Space jumps. Catch every fish -- the tunas up high need a
 jump -- against the clock; R starts a new round. Drag to orbit the camera,
 wheel to zoom.
 """
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         self.game.update(self.animator, dt)
         self.view.update()
         game = self.game
-        score = f"crystals {game.score}/{len(game.crystals)}  {game.time:5.1f} s"
+        score = f"fish {game.score}/{len(game.fish)}  {game.time:5.1f} s"
         if game.won:
             score += "  ALL COLLECTED!"
         who = "fisherman (mocap)" if self.animator is self.fisherman else "robot (procedural)"

@@ -81,6 +81,7 @@ from OpenGL.GLU import gluLookAt, gluPerspective
 from PyQt6.QtCore import Qt
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 
+from .fish_models import FishModels
 from .game import Game
 from .gl_shapes import compile_list
 from .hierarchy.animator import Animator
@@ -96,11 +97,10 @@ LIGHT = (0.5, 1.0, -0.45)  # direction toward the sun: high, over the sea and to
 SHADOW, SHADOW_ALPHA = (0.04, 0.06, 0.12), 0.42  # a bluish dark, blended over the ground
 FOG_START, FOG_END = 60.0, 1250.0  # m: the haze that fades the far hills, the sea and Pico into the sky
 LEFT_SIDE, RIGHT_SIDE, BODY, VISOR = (0.95, 0.55, 0.15), (0.2, 0.55, 0.95), (0.78, 0.8, 0.84), (0.1, 0.9, 0.9)
-CRYSTAL, HIGH_CRYSTAL = (1.0, 0.78, 0.15), (0.35, 0.85, 1.0)
 
 
 class RobotView(QOpenGLWidget):
-    """Draws the character, the game's crystals and the village around them; drag to orbit, wheel to zoom."""
+    """Draws the character, the game's fish and the village around them; drag to orbit, wheel to zoom."""
 
     def __init__(
         self, animator: Animator | MocapAnimator, game: Game, parts: dict[str, list[Face]] | None = None, parent=None
@@ -113,6 +113,7 @@ class RobotView(QOpenGLWidget):
         self.yaw, self.pitch, self.distance = 35.0, 12.0, 4.2  # camera orbit around the character
         self._last_mouse = None
         self.harbor = Harbor()
+        self.fish = FishModels()
         self._start = time.monotonic()
         self._shadow_pass = False
 
@@ -133,6 +134,8 @@ class RobotView(QOpenGLWidget):
         glFogf(GL_FOG_END, FOG_END)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         self.harbor.initialize()
+        assert self.harbor.solids is not None
+        self.fish.initialize(self.harbor.solids)
         # Each part twice: in its colors, and bare for the shadow, which has a color of its own.
         self._part_lists = {
             joint: (compile_list(partial(_draw_faces, faces, colored=True)), compile_list(partial(_draw_faces, faces, colored=False)))
@@ -157,6 +160,7 @@ class RobotView(QOpenGLWidget):
             target[2] + self.distance * math.cos(pitch) * math.cos(yaw),
         )
         gluLookAt(*eye, *target, 0.0, 1.0, 0.0)
+        seconds = time.monotonic() - self._start
         self.harbor.draw_sky(eye)
         glLightfv(GL_LIGHT0, GL_POSITION, (*LIGHT, 0.0))  # directional, fixed in the world
 
@@ -175,31 +179,16 @@ class RobotView(QOpenGLWidget):
         glMultMatrixf(_shadow_matrix(LIGHT))
         self.harbor.draw_shadow_casters()
         self._draw_character(shadow=True)
+        self.fish.draw(self.game, seconds, shadow=True)
         glPopMatrix()
         glDepthMask(True)
         glDisable(GL_BLEND)
         glEnable(GL_LIGHTING)
         glDisable(GL_STENCIL_TEST)
 
-        self.harbor.draw_scenery(time.monotonic() - self._start)
+        self.harbor.draw_scenery(seconds)
         self._draw_character(shadow=False)
-        self._draw_crystals()
-
-    def _draw_crystals(self) -> None:
-        """Each crystal still out there: a cube on its corner, spinning and bobbing."""
-        cube = self.harbor.solids.cube if self.harbor.solids else 0
-        spin = (time.monotonic() * 90.0) % 360.0
-        for index, crystal in enumerate(self.game.crystals):
-            if index in self.game.collected:
-                continue
-            glPushMatrix()
-            glTranslatef(crystal.x, crystal.y + 0.08 * math.sin(math.radians(2.0 * spin)), crystal.z)
-            glRotatef(spin, 0.0, 1.0, 0.0)
-            glRotatef(45.0, 1.0, 0.0, 1.0)
-            glScalef(0.28, 0.28, 0.28)
-            glColor3f(*(HIGH_CRYSTAL if crystal.high else CRYSTAL))
-            glCallList(cube)
-            glPopMatrix()
+        self.fish.draw(self.game, seconds)
 
     def _draw_character(self, shadow: bool) -> None:
         self._shadow_pass = shadow

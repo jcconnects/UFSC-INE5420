@@ -9,7 +9,7 @@ stride and a half at most). The captures have two standing jumps as high as
 each other: one spins a full turn in the air, the other goes straight up.
 Standing, he spins. On the move he jumps straight up, carried forward through
 the air by the run-up as the robot is: the running jumps in the captures fall
-short of the high crystals.
+short of the tunas up high.
 """
 
 from __future__ import annotations
