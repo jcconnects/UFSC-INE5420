@@ -1,9 +1,10 @@
-"""The game: collect every crystal in the fortress courtyard, as fast as you can.
+"""The game: collect every crystal in the village square, as fast as you can.
 
 Ground crystals float at waist height and are picked up by walking or running
 into them; high crystals float above the robot's reach and only a jump gets
-the robot to them. The courtyard walls keep the robot in. Pure Python, no Qt
-or OpenGL: the window draws the fortress and the crystals and shows the score.
+the robot to them. The quay and the low stone walls around the square keep the
+character in. Pure Python, no Qt or OpenGL: the window draws the village and
+the crystals and shows the score.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-COURTYARD = 12.0  # m from the center to the inner face of the fortress walls
+COURTYARD = 12.0  # m from the center to the square's edge: the quay on one side, low walls on the others
 ROBOT_RADIUS = 0.4  # m the robot keeps from a wall
 PICKUP_RADIUS = 0.6  # m, between the robot's center line and a crystal
 FEET_BELOW_PELVIS = 1.0  # m, the robot's vertical reach relative to its pelvis

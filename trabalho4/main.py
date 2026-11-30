@@ -44,7 +44,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Trabalho 4.0 - Biped robot (hierarchical model)")
+        self.setWindowTitle("Trabalho 4.0 - Azorean fisherman and biped robot (hierarchical models)")
         self.robot = Animator()
         self.fisherman, parts = load_fisherman()
         self.animator: Animator | MocapAnimator = self.fisherman
@@ -106,6 +106,7 @@ class MainWindow(QMainWindow):
 def main() -> None:
     surface = QSurfaceFormat()
     surface.setDepthBufferSize(24)
+    surface.setStencilBufferSize(8)  # keeps the shadows on the land
     surface.setSamples(4)  # antialiasing
     QSurfaceFormat.setDefaultFormat(surface)
     app = QApplication(sys.argv)
