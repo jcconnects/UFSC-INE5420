@@ -7,8 +7,9 @@ far to the side of it and how high (kept, so the captured body still sways and
 bobs). The captured body is turned so that line becomes the character's
 forward. A looping clip has no seam: over its last few frames it blends into
 the same moment one cycle earlier in the capture, which leads straight back
-into its first frame. Blends turn each joint along the shortest arc, however
-the captures happen to write its angles.
+into its first frame. Blends -- between frames, across a seam, from one clip to
+the next -- turn each joint along the shortest arc, however the captures happen
+to write its angles.
 
 `MocapAnimator` steers a captured character the way `Animator` steers the
 procedural robot -- same `steer`, `jump`, `update` and `place` -- cross-fading
@@ -108,9 +109,8 @@ class Clip:
     def _at(self, frame: float) -> Sample:
         k = min(max(int(math.floor(frame)), 0), len(self._poses) - 2)
         a = min(max(frame - k, 0.0), 1.0)
-        p, q = self._poses[k], self._poses[k + 1]
         return Sample(
-            pose={joint: _lerp_angle(angle, q[joint], a) for joint, angle in p.items()},
+            pose=_blend_poses(self._poses[k], self._poses[k + 1], a, self._channels),
             lateral=self._lateral[k] + (self._lateral[k + 1] - self._lateral[k]) * a,
             height=self._height[k] + (self._height[k + 1] - self._height[k]) * a,
             speed=(self._along[k + 1] - self._along[k]) / self.frame_time,
@@ -240,15 +240,20 @@ def _channels(skeleton: Joint) -> Channels:
     return list(grouped.values())
 
 
-def _mix(a: Sample, b: Sample, weight: float, channels: Channels) -> Sample:
+def _blend_poses(p: Pose, q: Pose, weight: float, channels: Channels) -> Pose:
+    """Blend two poses joint by joint, turning each along the shortest arc."""
     pose: Pose = {}
     for links, axes in channels:
-        if len(links) == 3:  # a whole orientation: blend it along the shortest arc
-            pose.update(zip(links, blend_angles([a.pose[link] for link in links], [b.pose[link] for link in links], axes, weight)))
+        if len(links) == 3:  # a whole orientation
+            pose.update(zip(links, blend_angles([p[link] for link in links], [q[link] for link in links], axes, weight)))
         else:
-            pose.update((link, _lerp_angle(a.pose[link], b.pose[link], weight)) for link in links)
+            pose.update((link, _lerp_angle(p[link], q[link], weight)) for link in links)
+    return pose
+
+
+def _mix(a: Sample, b: Sample, weight: float, channels: Channels) -> Sample:
     return Sample(
-        pose=pose,
+        pose=_blend_poses(a.pose, b.pose, weight, channels),
         lateral=a.lateral + (b.lateral - a.lateral) * weight,
         height=a.height + (b.height - a.height) * weight,
         speed=a.speed + (b.speed - a.speed) * weight,

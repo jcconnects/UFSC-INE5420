@@ -188,3 +188,16 @@ def test_a_fade_turns_each_joint_the_short_way_however_the_captures_write_its_an
         character.update(1 / 60)
         moved = transform_point(joint_frames(character.skeleton, character.pose)["LeftUpLeg"], (0.0, -0.45, 0.0))
         assert moved == approx(foot, abs=1e-6)  # the leg holds still: nothing to blend
+
+
+def test_between_two_captured_frames_each_joint_turns_the_short_way():
+    # Every other frame writes the same turn of the hip the other way: (10, 0, 0) or (190, 180, 180).
+    lines = ["0.0 90.0 0.0 0.0 90.0 0.0 {} {} {} 0.0 0.0 0.0".format(*((10, 0, 0) if i % 2 else (190, 180, 180))) for i in range(20)]
+    flickering = load_bvh(HEADER + "Frames: 20\nFrame Time: 0.1\n" + "\n".join(lines) + "\n")
+    character = MocapAnimator({"idle": Clip("idle", flickering, 5, 15), "walk": Clip("walk", WALK, 5, 15)}, WALK.skeleton())
+    foot = transform_point(joint_frames(character.skeleton, character.pose)["LeftUpLeg"], (0.0, -0.45, 0.0))
+
+    for _ in range(30):  # 0.5 s: between frames most of the time
+        character.update(1 / 60)
+        moved = transform_point(joint_frames(character.skeleton, character.pose)["LeftUpLeg"], (0.0, -0.45, 0.0))
+        assert moved == approx(foot, abs=1e-6)
