@@ -252,6 +252,22 @@ def test_jumping_again_in_mid_air_does_nothing():
     assert robot.phase == phase
 
 
+def test_a_jump_pressed_at_any_moment_of_a_running_stride_takes_off():
+    for delay in (i * RUN.period / 10 for i in range(10)):  # across a whole stride, its flights included
+        robot = Animator()
+        robot.steer(0.0, run=True)
+        for _ in range(round((2.0 + delay) / DT)):
+            robot.update(DT)
+
+        robot.jump()
+        peak = 0.0
+        for _ in range(round(1.2 / DT)):
+            robot.update(DT)
+            peak = max(peak, robot.height)
+
+        assert peak > 1.3, delay  # m of pelvis: a jump's, far above a running step's
+
+
 def test_a_jump_lands_into_whatever_the_controls_ask_for_by_then():
     robot = Animator()
     robot.jump()
