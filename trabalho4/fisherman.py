@@ -5,8 +5,9 @@ they share one skeleton -- the one the model was built around. The looping
 stretches were picked where the motion is steady and straight; each one ends
 on the frame whose pose best matches its first (by RMS joint-angle difference):
 two strides for the walk, one for the run (the captures run straight for a
-stride and a half at most). The jump is the captured standing jump: the running
-jumps in the captures fall short of the high crystals, so on the move the run-up
+stride and a half at most). The jump is a captured standing jump -- the one
+that goes straight up; the other spins a full turn in the air. The running jumps
+in the captures fall short of the high crystals, so on the move the run-up
 carries him forward while in the air instead, as it does the robot.
 """
 
@@ -25,7 +26,7 @@ CLIPS = {
     "idle": ("idle.bvh", 90, 153, True),  # Joao_Cycle_Idle: 2.5 s of standing
     "walk": ("walk.bvh", 70, 125, True),  # Joao_Cycle_WalkInit: two strides at 1.5 m/s
     "run": ("run.bvh", 123, 143, True),  # Joao_Cycle_Walk_Turn001: one stride at 3.3 m/s
-    "jump": ("jump.bvh", 352, 400, False),  # Joao_Jump: crouch, leap up (hips 0.7 -> 1.36 m), land
+    "jump": ("jump.bvh", 310, 344, False),  # Joao_Jump: crouch, straight up (hips 0.69 -> 1.38 m), land
 }
 
 
