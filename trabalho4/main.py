@@ -5,7 +5,9 @@ Run from the repository root:
     uv run python -m trabalho4.main
 
 Hold W/A/S/D or the arrows to walk that way on the screen (hold Shift to run);
-let go to stop. Space jumps. Drag to orbit the camera, wheel to zoom.
+let go to stop. Space jumps. Collect every crystal -- the high ones need a
+jump -- against the clock; R starts a new round. Drag to orbit the camera,
+wheel to zoom.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from PyQt6.QtCore import QElapsedTimer, Qt, QTimer
 from PyQt6.QtGui import QSurfaceFormat
 from PyQt6.QtWidgets import QApplication, QMainWindow
 
+from .game import Game
 from .gl_view import RobotView
 from .hierarchy.animator import Animator
 
@@ -28,7 +31,7 @@ MOVE_KEYS = {
     Qt.Key.Key_D: (0, 1), Qt.Key.Key_Right: (0, 1),
 }
 MAX_FRAME_TIME = 0.05  # seconds; a stalled frame must not fling the robot forward
-HELP = "[W A S D / arrows] walk  [+Shift] run  [Space] jump  [drag] orbit  [wheel] zoom"
+HELP = "[W A S D / arrows] walk  [+Shift] run  [Space] jump  [R] new round  [drag] orbit  [wheel] zoom"
 
 
 class MainWindow(QMainWindow):
@@ -38,7 +41,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Trabalho 4.0 - Biped robot (hierarchical model)")
         self.animator = Animator()
-        self.view = RobotView(self.animator)
+        self.game = Game()
+        self.view = RobotView(self.animator, self.game)
         self.setCentralWidget(self.view)
         self.resize(1100, 750)
         self._held: set[int] = set()  # keys down right now
@@ -52,9 +56,15 @@ class MainWindow(QMainWindow):
         if not self.isActiveWindow():
             self._held.clear()  # keys let go while the window was away never report it
         self._steer()
-        self.animator.update(min(self._clock.restart() / 1000.0, MAX_FRAME_TIME))
+        dt = min(self._clock.restart() / 1000.0, MAX_FRAME_TIME)
+        self.animator.update(dt)
+        self.game.update(self.animator, dt)
         self.view.update()
-        self.statusBar().showMessage(f"{self.animator.gait.name}  {self.animator.speed:4.1f} m/s     {HELP}")
+        game = self.game
+        score = f"crystals {game.score}/{len(game.crystals)}  {game.time:5.1f} s"
+        if game.won:
+            score += "  ALL COLLECTED!"
+        self.statusBar().showMessage(f"{score}     {self.animator.gait.name} {self.animator.speed:4.1f} m/s     {HELP}")
 
     def _steer(self) -> None:
         """Point the robot where the held direction keys say, relative to the camera; none held stops it."""
@@ -72,6 +82,8 @@ class MainWindow(QMainWindow):
             return
         if event.key() == Qt.Key.Key_Space:
             self.animator.jump()
+        elif event.key() == Qt.Key.Key_R:
+            self.game = self.view.game = Game()
         self._held.add(event.key())
 
     def keyReleaseEvent(self, event) -> None:

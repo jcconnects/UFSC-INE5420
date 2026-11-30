@@ -1,4 +1,4 @@
-"""OpenGL view of the biped (fixed-function pipeline).
+"""OpenGL view of the biped in a fortress courtyard (fixed-function pipeline).
 
 The robot is drawn by the skeleton's matrix-stack traversal run on OpenGL's own
 modelview stack: every joint is glPushMatrix, glTranslate to the joint,
@@ -11,6 +11,7 @@ it in a run's flight phases.
 from __future__ import annotations
 
 import math
+import time
 from types import SimpleNamespace
 
 from OpenGL.GL import (
@@ -58,6 +59,7 @@ from OpenGL.GLU import gluLookAt, gluPerspective
 from PyQt6.QtCore import Qt
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 
+from .game import COURTYARD, Game
 from .hierarchy.animator import Animator
 from .hierarchy.skeleton import Joint, traverse
 
@@ -68,6 +70,9 @@ LIGHT = (0.4, 1.0, 0.6)  # direction toward the sun
 SKY = (0.62, 0.78, 0.92)
 SHADOW = (0.28, 0.3, 0.33)
 LEFT_SIDE, RIGHT_SIDE, BODY, VISOR = (0.95, 0.55, 0.15), (0.2, 0.55, 0.95), (0.78, 0.8, 0.84), (0.1, 0.9, 0.9)
+CRYSTAL, HIGH_CRYSTAL = (1.0, 0.78, 0.15), (0.35, 0.85, 1.0)
+STONE, ROOF, WOOD = (0.74, 0.69, 0.6), (0.62, 0.3, 0.22), (0.42, 0.27, 0.15)
+WALL_HEIGHT, WALL_THICKNESS = 1.3, 0.8  # low enough for the camera to see over
 TILE = 1.0  # floor checker size (m)
 FLOOR_TILES = 40  # tiles across the floor patch kept under the robot
 
@@ -83,14 +88,15 @@ CUBE_FACES = (
 
 
 class RobotView(QOpenGLWidget):
-    """Draws the animator's robot on a checkered floor; drag to orbit the camera, wheel to zoom."""
+    """Draws the robot and the game's crystals on a checkered floor; drag to orbit, wheel to zoom."""
 
-    def __init__(self, animator: Animator, parent=None) -> None:
+    def __init__(self, animator: Animator, game: Game, parent=None) -> None:
         super().__init__(parent)
         self.animator = animator
+        self.game = game
         self.yaw, self.pitch, self.distance = 35.0, 12.0, 4.2  # camera orbit around the robot
         self._last_mouse = None
-        self._cube = self._floor = 0
+        self._cube = self._floor = self._fortress = 0
         self._shadow_pass = False
 
     def initializeGL(self) -> None:
@@ -105,6 +111,7 @@ class RobotView(QOpenGLWidget):
         glEnable(GL_NORMALIZE)  # glScalef stretches the cube's normals
         self._cube = _compile(_draw_unit_cube)
         self._floor = _compile(_draw_floor)
+        self._fortress = _compile(_draw_fortress)
 
     def resizeGL(self, width: int, height: int) -> None:
         glMatrixMode(GL_PROJECTION)
@@ -131,6 +138,7 @@ class RobotView(QOpenGLWidget):
         glTranslatef(2 * TILE * round(robot.x / (2 * TILE)), 0.0, 2 * TILE * round(robot.z / (2 * TILE)))
         glCallList(self._floor)
         glPopMatrix()
+        glCallList(self._fortress)
 
         glDisable(GL_LIGHTING)
         glPushMatrix()
@@ -140,6 +148,22 @@ class RobotView(QOpenGLWidget):
         glEnable(GL_LIGHTING)
 
         self._draw_robot(shadow=False)
+        self._draw_crystals()
+
+    def _draw_crystals(self) -> None:
+        """Each crystal still out there: a cube on its corner, spinning and bobbing."""
+        spin = (time.monotonic() * 90.0) % 360.0
+        for index, crystal in enumerate(self.game.crystals):
+            if index in self.game.collected:
+                continue
+            glPushMatrix()
+            glTranslatef(crystal.x, crystal.y + 0.08 * math.sin(math.radians(2.0 * spin)), crystal.z)
+            glRotatef(spin, 0.0, 1.0, 0.0)
+            glRotatef(45.0, 1.0, 0.0, 1.0)
+            glScalef(0.28, 0.28, 0.28)
+            glColor3f(*(HIGH_CRYSTAL if crystal.high else CRYSTAL))
+            glCallList(self._cube)
+            glPopMatrix()
 
     def _draw_robot(self, shadow: bool) -> None:
         self._shadow_pass = shadow
@@ -213,6 +237,37 @@ def _draw_unit_cube() -> None:
         for corner in corners:
             glVertex3f(*corner)
     glEnd()
+
+
+def _box(center: tuple[float, float, float], size: tuple[float, float, float], color, yaw: float = 0.0) -> None:
+    glPushMatrix()
+    glTranslatef(*center)
+    glRotatef(yaw, 0.0, 1.0, 0.0)
+    glScalef(*size)
+    glColor3f(*color)
+    _draw_unit_cube()
+    glPopMatrix()
+
+
+def _draw_fortress() -> None:
+    """The courtyard of a colonial island fortress: walls with merlons, sentry boxes, a gatehouse.
+
+    One wall, with the sentry box on its corner, is modeled once and turned a
+    quarter at a time about the vertical -- the matrix stack again.
+    """
+    face = COURTYARD + WALL_THICKNESS / 2  # the walls' center line
+    span = COURTYARD + WALL_THICKNESS
+    for side in range(4):
+        glPushMatrix()
+        glRotatef(90.0 * side, 0.0, 1.0, 0.0)
+        _box((0.0, WALL_HEIGHT / 2, face), (2 * span, WALL_HEIGHT, WALL_THICKNESS), STONE)
+        for i in range(int(2 * span)):  # a merlon every meter
+            _box((-span + 0.5 + i, WALL_HEIGHT + 0.18, face), (0.5, 0.36, WALL_THICKNESS), STONE)
+        _box((face, WALL_HEIGHT + 0.8, face), (1.3, 1.6, 1.3), STONE)  # sentry box on the corner
+        _box((face, WALL_HEIGHT + 1.85, face), (1.0, 0.5, 1.0), ROOF, yaw=45.0)
+        glPopMatrix()
+    _box((0.0, 1.4, -face), (3.6, 2.8, 1.6), STONE)  # gatehouse
+    _box((0.0, 0.95, -face + 0.85), (1.6, 1.9, 0.1), WOOD)
 
 
 def _draw_floor() -> None:
