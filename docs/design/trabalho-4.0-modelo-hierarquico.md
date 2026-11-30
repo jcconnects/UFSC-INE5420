@@ -2,7 +2,7 @@
 
 Bípede animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e **parado**,
 dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular), num jogo: pegar os
-cristais espalhados pelo largo de uma vila piscatória açoriana, contra o relógio. Dois personagens, trocados com **C**:
+peixes — douradas e atuns — espalhados pelo largo de uma vila piscatória açoriana, contra o relógio. Dois personagens, trocados com **C**:
 um **pescador açoriano modelado no Blender e movido pela captura de movimentos da turma** e o **robô
 procedural**, com marchas por trajetória dos pés e cinemática inversa. Como rodar e roteiro da
 demonstração: [`docs/executar.md`](../executar.md#trabalho-40--bípede-animado-modelos-hierárquicos).
@@ -27,10 +27,11 @@ trabalho4/
     rotation.py   mistura de orientações das juntas pelo arco mais curto (quatérnios, slerp)
     parts.py      peças do modelo (OBJ/MTL), agrupadas pela junta em que se penduram
   fisherman.py    o pescador: trechos da captura escolhidos e o modelo do Blender
-  game.py         regras do jogo: cristais, alcance do personagem, relógio, muralhas
+  game.py         regras do jogo: peixes, alcance do personagem, relógio, limites do largo
   scenery.py      a vila açoriana: largo, cais, barcos, casas, igreja, moinho, gaivotas, texturas
   gl_shapes.py    sólidos unitários, a pilha de matrizes (OpenGL ou "assada" em Python), texturas
-  gl_view.py      QOpenGLWidget: câmera, luz, névoa, sombras, desenho do personagem e dos cristais
+  fish_models.py  os peixes do jogo: douradas e atuns, com a cauda que balança presa ao corpo
+  gl_view.py      QOpenGLWidget: câmera, luz, névoa, sombras, desenho do personagem e dos peixes
   main.py         janela, relógio (~60 fps), teclado (direção relativa à câmera), troca de personagem
   assets/         fisherman.obj/.mtl (modelo) e mocap/*.bvh (capturas)
   blender/        fbx_to_bvh.py, make_fisherman.py e fisherman.blend
@@ -200,11 +201,11 @@ são esquecidas (a soltura não chegaria) e o robô para.
 
 ## O jogo (`game.py`)
 
-Doze cristais no pátio: oito dourados num anel de 4 m, na altura da cintura, e quatro azuis num anel de
-7 m, a 2,1 m do chão. Um cristal é pego quando está a menos de 0,6 m do eixo do robô e dentro do seu
-alcance vertical — dos pés (1 m abaixo da pelve) ao topo da cabeça (0,9 m acima). Em pé a cabeça chega a
-~1,9 m, então os azuis só caem com um pulo, quando a pelve sobe ~35 cm. O relógio corre até o último
-cristal; **R** começa uma rodada nova. O largo tem 24 m de lado: o cais de um lado e muros baixos de pedra
+Doze peixes nadando no ar do largo: oito douradas num anel de 4 m, na altura da cintura, e quatro atuns
+num anel de 7 m, a 2,1 m do chão. Um peixe é pego quando está a menos de 0,6 m do eixo do personagem e
+dentro do seu alcance vertical — dos pés (1 m abaixo da pelve) ao topo da cabeça (0,9 m acima). Em pé a
+cabeça chega a ~1,9 m, então os atuns só caem com um pulo, quando a pelve sobe ~35 cm. O relógio corre
+até o último peixe; **R** começa uma rodada nova. O largo tem 24 m de lado: o cais de um lado e muros baixos de pedra
 nos outros três, a 12 m do centro, seguram o personagem dentro (encostado neles, ele marcha no lugar).
 
 ## O pescador: modelo do Blender e captura de movimentos
@@ -242,7 +243,7 @@ diferença RMS dos ângulos):
 | Pular parado | Jump | 352–400 (uma vez) | 1,9 s | — | com giro: uma volta inteira no ar, pousa virado 79° |
 
 A captura de pulo tem também dois saltos correndo (no ar nos quadros 206–216 e 602–611), mas sobem pouco
-(quadril a 1,16 m) e não alcançam os cristais altos. Por isso o pulo em movimento é um salto parado,
+(quadril a 1,16 m) e não alcançam os atuns. Por isso o pulo em movimento é um salto parado,
 mais alto, com a velocidade da corrida somada enquanto o corpo está no ar, como no robô: o que sobe
 reto. Parado, o pescador pula com o outro, que dá uma volta inteira no ar e pousa virado 79°; ao fim do
 trecho ele passa a olhar para onde pousou. O rumo e a frente do corpo capturado giram juntos, então
@@ -290,8 +291,15 @@ list no referencial que o percurso push/pop acabou de montar.
 
 Pipeline fixo: luz direcional com `GL_COLOR_MATERIAL` e `GL_NORMALIZE` (os sólidos são unitários e
 escalados), névoa linear que funde as colinas, o mar e o Pico no horizonte, e uma cúpula de céu em
-degradê desenhada atrás de tudo. Os cristais giram e flutuam. A câmera orbita o personagem (arrastar) e o
-segue.
+degradê desenhada atrás de tudo. A câmera orbita o personagem (arrastar) e o segue.
+
+**Os peixes** (`fish_models.py`) também são modelos hierárquicos: o corpo, com olhos e barbatanas, e a
+cauda pendurada no fim do corpo. A dourada é alta e achatada, dourada, com a faixa de ouro na testa que
+lhe dá o nome e a cauda bifurcada; o atum é um torpedo de dorso azul-escuro e ventre prateado, com as
+pínulas amarelas e a cauda em meia-lua. Cada um nada no ar em volta do seu lugar: dá voltas pequenas,
+sobe e desce, o corpo ondula e a cauda balança mais — o atum mais devagar. Corpo e cauda são assados
+uma vez (coloridos e sem cor, para a sombra), e a sombra no chão mostra onde ficar para pular até um
+atum.
 
 **A vila** (`scenery.py`), no tema do pescador — e da herança açoriana das vilas de pescadores da Ilha. O
 largo onde se joga é de calçada portuguesa — ondas de basalto negro sobre calcário branco, moldura e rosa
@@ -345,9 +353,9 @@ para o pescador, combinadas antes de começar:
    velocidade limitada); partir e parar sem passo para trás nem pé arrastado; pulo (tempo no ar, altura,
    pousa de pé, ignorado no ar, devolve à direção pedida, sem deslizar; correndo, voa mais de 1 m e sai
    apertado em qualquer instante da passada); um quadro de tempo zero não muda nada.
-4. **Jogo** (`Game`): andar até um cristal o pega; o alto só com pulo, também para o pescador com o pulo
-   capturado; pulando correndo, os dois personagens pegam o cristal alto; o relógio para quando todos
-   foram pegos; o cais e os muros seguram o personagem.
+4. **Jogo** (`Game`): andar até um peixe o pega; o atum, lá no alto, só com pulo, também para o
+   pescador com o pulo capturado; pulando correndo, os dois personagens pegam o atum; o relógio para
+   quando todos foram pegos; o cais e os muros seguram o personagem.
 5. **BVH** (`load_bvh`): hierarquia sem o prefixo e quadros; a raiz move e gira os filhos, em metros;
    rotações na ordem dos canais.
 6. **Reprodução** (`Clip`, `MocapAnimator`): velocidade e linha de deslocamento tiradas da raiz; laço sem
@@ -373,8 +381,7 @@ A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 - Pescador: as peças são rígidas, presas aos ossos (sem pele que deforma), então as articulações mostram
   as emendas. As trocas de trecho misturam as orientações das juntas, não as posições dos pés: durante a
   mistura um pé pode escorregar. A corrida repete uma passada só (ver acima). Pular em movimento freia o
-  pescador no agachamento antes de voar, como o robô: o salto correndo capturado não chega aos cristais
-  altos. Começado, o pulo vai até o fim: 1,4 s em movimento, 1,9 s o giro, que termina com ele se
+  pescador no agachamento antes de voar, como o robô: o salto correndo capturado não chega aos atuns. Começado, o pulo vai até o fim: 1,4 s em movimento, 1,9 s o giro, que termina com ele se
   assentando depois de pousar.
 - Na transição de 0,3 s a pose é uma mistura de ângulos, não uma trajetória de pé. O robô se apoia no pé
   que estiver no chão, que pode não ser o pé de apoio da nova marcha: esse fica no ar (até ~8 cm no meio
