@@ -74,16 +74,18 @@ from OpenGL.GL import (
     glScalef,
     glStencilFunc,
     glStencilOp,
+    glTexCoord2f,
     glTranslatef,
     glVertex3f,
 )
 from OpenGL.GLU import gluLookAt, gluPerspective
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 
 from .fish_models import FishModels
 from .game import Game
-from .gl_shapes import compile_list
+from .gl_shapes import compile_list, textured, upload_texture
 from .hierarchy.animator import Animator
 from .hierarchy.mocap import MocapAnimator
 from .hierarchy.parts import Face
@@ -136,9 +138,15 @@ class RobotView(QOpenGLWidget):
         self.harbor.initialize()
         assert self.harbor.solids is not None
         self.fish.initialize(self.harbor.solids)
-        # Each part twice: in its colors, and bare for the shadow, which has a color of its own.
+        # Each texture image uploaded once. Each part twice: in its colors and textures, and bare for
+        # the shadow, which has a color of its own.
+        paths = {face.texture for faces in self.parts.values() for face in faces if face.texture}
+        textures = {path: upload_texture(_image(path)) for path in paths}
         self._part_lists = {
-            joint: (compile_list(partial(_draw_faces, faces, colored=True)), compile_list(partial(_draw_faces, faces, colored=False)))
+            joint: (
+                compile_list(partial(_draw_faces, faces, colored=True, textures=textures)),
+                compile_list(partial(_draw_faces, faces, colored=False, textures=textures)),
+            )
             for joint, faces in self.parts.items()
         }
 
@@ -253,12 +261,31 @@ def _shadow_matrix(light: tuple[float, float, float]) -> list[float]:
     ]
 
 
-def _draw_faces(faces: list[Face], colored: bool) -> None:
+def _draw_faces(faces: list[Face], colored: bool, textures: dict[str, int]) -> None:
+    """A part's faces in their colors, a textured face under its image; or bare, for the shadow."""
     for face in faces:
-        if colored:
-            glColor3f(*face.color)
-        glNormal3f(*face.normal)
-        glBegin(GL_POLYGON)
-        for vertex in face.vertices:
-            glVertex3f(*vertex)
-        glEnd()
+        texture = textures.get(face.texture) if colored and face.texture else None
+        if texture is None:
+            if colored:
+                glColor3f(*face.color)
+            _polygon(face)
+        else:
+            with textured(texture):  # the image modulates the lit white surface (GL_MODULATE)
+                _polygon(face)
+
+
+def _polygon(face: Face) -> None:
+    glNormal3f(*face.normal)
+    glBegin(GL_POLYGON)
+    for index, vertex in enumerate(face.vertices):
+        if face.uvs:
+            glTexCoord2f(*face.uvs[index])
+        glVertex3f(*vertex)
+    glEnd()
+
+
+def _image(path: str) -> QImage:
+    image = QImage(path)
+    if image.isNull():
+        raise FileNotFoundError(f"texture image missing or unreadable: {path}")
+    return image

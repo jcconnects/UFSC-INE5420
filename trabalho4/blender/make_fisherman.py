@@ -11,6 +11,9 @@ the OBJ in its joint's own frame (in the rest pose every joint frame is just a
 translation), so the OpenGL program hangs it on that joint and the
 matrix-stack traversal carries it along with the captured motion. Blender is
 Z-up and the program Y-up: (x, y, z) here is (x, -z, y) in Blender.
+
+A material with an AI-made texture next to the OBJ (textures/<material>.jpg, from
+trabalho4/genai/make_textures.py) gets it in the MTL as map_Kd.
 """
 
 import sys
@@ -192,7 +195,12 @@ def export_obj(path, rest):
             vertices += len(mesh.vertices)
             evaluated.to_mesh_clear()
     path.write_text("\n".join(lines) + "\n")
-    mtl = [f"newmtl {name}\nKd {r:.3f} {g:.3f} {b:.3f}\n" for name, (r, g, b) in COLORS.items()]
+    textures = path.parent / "textures"
+    mtl = [
+        f"newmtl {name}\nKd {r:.3f} {g:.3f} {b:.3f}\n"
+        + (f"map_Kd textures/{name}.jpg\n" if (textures / f"{name}.jpg").is_file() else "")
+        for name, (r, g, b) in COLORS.items()
+    ]
     path.with_suffix(".mtl").write_text("".join(mtl))
 
 
