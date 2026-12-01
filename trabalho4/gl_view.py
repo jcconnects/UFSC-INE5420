@@ -111,7 +111,8 @@ class RobotView(QOpenGLWidget):
         self.animator = animator
         self.game = game
         self.parts = parts or {}  # mesh pieces per joint name; joints without any are drawn as boxes
-        self._part_lists: dict[str, tuple[int, int]] = {}
+        self._part_lists: dict[str, tuple[int, int, int]] = {}
+        self.ai_textures = True  # off: the fisherman in the model's flat colors, without the AI-made textures
         self.yaw, self.pitch, self.distance = 35.0, 12.0, 4.2  # camera orbit around the character
         self._last_mouse = None
         self.harbor = Harbor()
@@ -138,14 +139,15 @@ class RobotView(QOpenGLWidget):
         self.harbor.initialize()
         assert self.harbor.solids is not None
         self.fish.initialize(self.harbor.solids)
-        # Each texture image uploaded once. Each part twice: in its colors and textures, and bare for
-        # the shadow, which has a color of its own.
+        # Each texture image uploaded once. Each part three times: in its colors and textures, bare for
+        # the shadow (which has a color of its own), and in its colors alone, for when the textures are off.
         paths = {face.texture for faces in self.parts.values() for face in faces if face.texture}
         textures = {path: upload_texture(_image(path)) for path in paths}
         self._part_lists = {
             joint: (
                 compile_list(partial(_draw_faces, faces, colored=True, textures=textures)),
                 compile_list(partial(_draw_faces, faces, colored=False, textures=textures)),
+                compile_list(partial(_draw_faces, faces, colored=True, textures={})),
             )
             for joint, faces in self.parts.items()
         }
@@ -209,7 +211,8 @@ class RobotView(QOpenGLWidget):
         """Draw a joint's mesh piece, or its box, in the joint's frame, which the traversal has just set up."""
         lists = self._part_lists.get(joint.name)
         if lists:
-            glCallList(lists[1] if self._shadow_pass else lists[0])
+            with_textures, shadow, flat = lists
+            glCallList(shadow if self._shadow_pass else with_textures if self.ai_textures else flat)
             return
         if not any(joint.size) or self.harbor.solids is None:
             return
