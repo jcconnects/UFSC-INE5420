@@ -3,7 +3,8 @@
 Bípede animado em OpenGL com dois tipos de movimento, **andar** e **correr**, mais **pular** e **parado**,
 dirigido pelo teclado (W A S D ou setas, Shift para correr, Espaço para pular), num jogo: pegar os
 peixes — douradas e atuns — espalhados pelo largo de uma vila piscatória açoriana, contra o relógio. Dois personagens, trocados com **C**:
-um **pescador açoriano modelado no Blender e movido pela captura de movimentos da turma** e o **robô
+um **pescador açoriano modelado no Blender, vestido com texturas geradas por IA e movido pela captura de
+movimentos da turma** e o **robô
 procedural**, com marchas por trajetória dos pés e cinemática inversa. Como rodar e roteiro da
 demonstração: [`docs/executar.md`](../executar.md#trabalho-40--bípede-animado-modelos-hierárquicos).
 
@@ -33,8 +34,9 @@ trabalho4/
   fish_models.py  os peixes do jogo: douradas e atuns, com a cauda que balança presa ao corpo
   gl_view.py      QOpenGLWidget: câmera, luz, névoa, sombras, desenho do personagem e dos peixes
   main.py         janela, relógio (~60 fps), teclado (direção relativa à câmera), troca de personagem
-  assets/         fisherman.obj/.mtl (modelo) e mocap/*.bvh (capturas)
+  assets/         fisherman.obj/.mtl (modelo), textures/*.jpg (geradas por IA) e mocap/*.bvh (capturas)
   blender/        fbx_to_bvh.py, make_fisherman.py e fisherman.blend
+  genai/          make_textures.py: texturas e conceito do pescador por IA gerativa (Stable Diffusion Turbo)
 tests/trabalho4/  test_skeleton.py, test_gaits.py, test_animator.py, test_game.py,
                   test_bvh.py, test_mocap.py, test_parts.py
 ```
@@ -281,9 +283,84 @@ entre as poses de repouso.
 **Modelo no Blender** (`make_fisherman.py`, rodado sem interface). O script lê a captura de andar, calcula a
 pose de repouso do esqueleto (T-pose: todos os ângulos zero) e monta o pescador com primitivas do Blender
 em volta dos ossos — 52 peças, cada uma marcada com a junta em que se pendura. Exporta cada peça em OBJ no
-**referencial da sua junta** (na pose de repouso os referenciais são só translações) com as cores no MTL,
+**referencial da sua junta** (na pose de repouso os referenciais são só translações) com as cores (e as
+texturas, ver abaixo) no MTL,
 salva `fisherman.blend` e renderiza a prévia acima. No programa, cada junta com peça desenha a sua display
 list no referencial que o percurso push/pop acabou de montar.
+
+## IA gerativa no personagem: as texturas do pescador
+
+![O pescador antes (cores chapadas) e depois (texturas geradas por IA), de frente e de costas](trabalho-4.0-ia/antes-depois.jpg)
+
+**Por quê.** A disciplina dá até 2 pontos a mais no trabalho do personagem pelo uso efetivo de IA
+gerativa, com **modelo aberto**, na criação do personagem ou das suas texturas, documentado com o
+processo de geração. Seguimos o roteiro da página de IA gerativa do LAPIX
+([lapix.ufsc.br/stablediffusion](https://lapix.ufsc.br/stablediffusion/)):
+1. visualizar o personagem com img2img;
+2. gerar as texturas;
+3. aplicá-las no modelo.
+
+A IA entrou só na aparência. A forma do modelo, o esqueleto, a captura de movimentos e o código continuam os
+mesmos.
+
+**Modelo.** [Stable Diffusion Turbo](https://huggingface.co/stabilityai/sd-turbo), de pesos abertos (licença
+Stability AI Community), rodando localmente na GPU do Mac (PyTorch + MPS, meia precisão) pela biblioteca
+`diffusers`. Gera imagens de 512×512 em 4 passos, sem *classifier-free guidance*, já que o Turbo foi
+destilado para isso. O script é `trabalho4/genai/make_textures.py`; prompts, sementes e escolhas estão nele
+e na tabela abaixo.
+
+**1. Conceito (img2img).** O render de prévia do Blender, de cores chapadas, passou por img2img (força 0,55)
+com o prompt de um pescador açoriano realista: a IA sugere o tricô, a lona e o couro que a cor chapada só
+indicava. Essa leitura guiou os prompts das texturas.
+
+![Render do Blender e 4 variações por img2img](trabalho-4.0-ia/conceito.jpg)
+
+**2. Texturas sem emenda (texto → imagem).** Um prompt por material, com 4 sementes cada. Para a imagem
+repetir sem emenda, toda convolução da U-Net e do VAE passa a usar *padding* circular: a borda direita
+"enxerga" a esquerda e a de cima, a de baixo, então a imagem gerada já sai periódica.
+
+![As 4 candidatas de cada material](trabalho-4.0-ia/candidatas.jpg)
+
+Todo prompt termina com *"seamless tileable texture, flat top-down close-up, even soft lighting, highly
+detailed, photorealistic"*.
+
+| Material | Prompt | Semente escolhida |
+|---|---|---|
+| `shirt` (camisa) | cream white hand-knitted wool of a fisherman sweater, knit stitches | 22 |
+| `stripe` (listras) | plain navy blue knitted wool fabric, uniform stockinette stitch | 22 |
+| `trousers` (calça) | brown cotton canvas cloth of worn work trousers | 11 |
+| `belt` (cinto) | dark brown worn leather with fine creases | 22 |
+| `boot` (botas) | smooth glossy bright yellow rubber surface, uniform plain material | 44 |
+| `straw` (chapéu) | golden woven straw of a straw hat | 22 |
+| `wicker` (samburá) | brown wicker basket weave of willow | 33 |
+
+A escolha favoreceu a candidata mais uniforme, que repete melhor, e de cor mais próxima da do modelo.
+A primeira rodada ([`candidatas-v1.jpg`](trabalho-4.0-ia/candidatas-v1.jpg)) teve dois prompts ruins:
+- nas listras (*"navy blue hand-knitted wool of a sweater"*), saiu uma rede de corda creme sobre o azul;
+- nas botas (*"glossy yellow rubber of a fisherman boot"*), saíram sapatos inteiros ou manchas.
+
+Esses dois foram reescritos para pedir o material liso e gerados de novo (`candidates stripe boot`).
+Pele, barba, olhos, fita do chapéu e punhos ficam com a cor do MTL.
+
+**3. Aplicação no modelo.** As escolhidas vão para `trabalho4/assets/textures/`, e o MTL ganha
+`map_Kd textures/<material>.jpg`. O `make_fisherman.py` escreve essa linha para todo material que tem
+textura. As peças são primitivas escaladas, sem UV que sirva, então as coordenadas de textura são
+calculadas na carga (`parts.py`, `planar_uvs`):
+- cada face é projetada no plano para o qual a sua normal mais aponta, descartando o eixo de maior |n|;
+- as duas coordenadas que sobram, em metros no referencial da junta, divididas por 0,25 m, viram (u, v).
+
+Assim a escala do tecido é a mesma em todas as peças, e a textura acompanha a peça rígida. Onde a
+normal troca de eixo dominante (a ~45° nos cilindros dos membros) fica uma costura, que no tricô e na
+lona quase não aparece.
+
+**4. Desenho.** `gl_view.py` sobe cada imagem uma vez (`upload_texture`: mipmaps e `GL_REPEAT`), e a
+display list de cada peça grava o `glBindTexture` e um `glTexCoord2f` por vértice. A face texturizada é
+branca e a textura a modula (`GL_MODULATE`), então a iluminação do pipeline fixo continua valendo sobre
+o tecido. A sombra usa a mesma geometria, sem cor nem textura.
+
+**Tema.** O tema sugerido para os personagens é o imaginário de Franklin Cascaes, que registrou a
+cultura açoriana da Ilha de Santa Catarina. O pescador açoriano e a vila piscatória vêm dessa mesma
+cultura.
 
 ## Desenho (OpenGL)
 
@@ -367,7 +444,10 @@ para o pescador, combinadas antes de começar:
    parado, o pulo é o giro, e depois dele o personagem fica virado para onde pousou, sem desvirar nem
    sair do lugar.
 7. **Peças** (`load_parts`): faces agrupadas por junta, com cor e normal; toda peça do pescador pendura-se
-   numa junta do esqueleto capturado.
+   numa junta do esqueleto capturado. Um material com `map_Kd` dá às suas faces a imagem (relativa à pasta
+   do MTL) e as coordenadas da projeção planar (um quadrado de 0,25 m vai de (0, 0) a (1, 1)); a projeção
+   descarta o eixo para onde a face olha; o pescador veste as 7 texturas geradas por IA e todas estão nos
+   assets.
 
 A camada OpenGL/Qt não tem teste automático; foi conferida rodando o programa.
 

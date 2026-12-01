@@ -249,6 +249,21 @@ blender -b --factory-startup --python trabalho4/blender/make_fisherman.py -- tra
 
 O arquivo `trabalho4/blender/fisherman.blend` abre o modelo no Blender.
 
+As **texturas do pescador** (`trabalho4/assets/textures/`: lã, lona, couro, borracha, palha e vime) foram
+geradas por **IA gerativa** com um modelo aberto, o Stable Diffusion Turbo, rodando no próprio Mac. O
+processo, os prompts e as imagens intermediárias estão em
+[`docs/design/trabalho-4.0-modelo-hierarquico.md`](design/trabalho-4.0-modelo-hierarquico.md#ia-gerativa-no-personagem-as-texturas-do-pescador).
+O jogo só lê as imagens. Para regerá-las (na primeira vez o uv baixa o PyTorch e ~2,6 GB de pesos do
+modelo), gere as candidatas e copie as escolhidas (`CHOSEN` no script) para os assets:
+
+```bash
+uv run --script trabalho4/genai/make_textures.py candidates
+```
+
+```bash
+uv run --script trabalho4/genai/make_textures.py pick
+```
+
 O desenho do modelo (hierarquia, marchas, cinemática inversa das pernas, ancoragem dos pés, captura de
 movimentos e o modelo do Blender):
 [`docs/design/trabalho-4.0-modelo-hierarquico.md`](design/trabalho-4.0-modelo-hierarquico.md).
@@ -268,7 +283,8 @@ Os testes do Trabalho 4.0 (`tests/trabalho4/`) cobrem o núcleo do robô, també
 pernas, duty factors) e o animador (pé de apoio sem deslizar e no chão, ritmo constante, fase aérea,
 transições sem saltos nem pé deslizando, virar sobre o pé apoiado, direção pelas teclas, partir e
 parar sem passo para trás, salto), as regras do jogo (pegar peixes, os atuns só com pulo, relógio,
-limites do largo) e o pescador (leitura de BVH, reprodução dos trechos da captura, peças do modelo nas juntas).
+limites do largo) e o pescador (leitura de BVH, reprodução dos trechos da captura, peças do modelo nas juntas,
+texturas pelo `map_Kd` com coordenadas por projeção planar).
 
 ## Notas de ambiente
 
@@ -295,8 +311,9 @@ trabalho4/       Trabalho 4.0 (robô bípede), à parte do SGI
   hierarchy/     esqueleto, marchas e animador (Python puro, testável)
   game.py        regras do jogo: peixes, relógio, limites do largo (Python puro, testável)
   fisherman.py   o pescador: trechos da captura usados como marchas, modelo do Blender
-  assets/        modelo (OBJ/MTL) e capturas de movimento (BVH)
+  assets/        modelo (OBJ/MTL), texturas geradas por IA e capturas de movimento (BVH)
   blender/       scripts do Blender (FBX → BVH, modelo do pescador) e o .blend
+  genai/         texturas e conceito do pescador por IA gerativa (Stable Diffusion Turbo, local)
   scenery.py     a vila açoriana em volta do largo (modelos hierárquicos, texturas pintadas)
   gl_shapes.py   sólidos unitários, pilha de matrizes ao vivo ou "assada", texturas
   fish_models.py os peixes do jogo: douradas e atuns (modelos hierárquicos, cauda que balança)
