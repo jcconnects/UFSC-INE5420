@@ -1,7 +1,8 @@
 """Trabalho 4.0: a biped walking, running and jumping, as a hierarchical model.
 
 Two characters: a fisherman modeled in Blender and moved by the class's motion
-captures, and the procedural robot; C switches between them.
+captures, and the procedural robot; C switches between them. T turns the
+fisherman's AI-made textures off and on (his flat colors, before the AI, and after).
 
 Run from the repository root:
 
@@ -36,7 +37,10 @@ MOVE_KEYS = {
     Qt.Key.Key_D: (0, 1), Qt.Key.Key_Right: (0, 1),
 }
 MAX_FRAME_TIME = 0.05  # seconds; a stalled frame must not fling the robot forward
-HELP = "[W A S D / arrows] walk  [+Shift] run  [Space] jump  [C] fisherman/robot  [R] new round  [drag] orbit  [wheel] zoom"
+HELP = (
+    "[W A S D / arrows] walk  [+Shift] run  [Space] jump  [C] fisherman/robot  [T] AI textures  [R] new round"
+    "  [drag] orbit  [wheel] zoom"
+)
 
 
 class MainWindow(QMainWindow):
@@ -71,7 +75,8 @@ class MainWindow(QMainWindow):
         score = f"fish {game.score}/{len(game.fish)}  {game.time:5.1f} s"
         if game.won:
             score += "  ALL COLLECTED!"
-        who = "fisherman (mocap)" if self.animator is self.fisherman else "robot (procedural)"
+        looks = "AI textures" if self.view.ai_textures else "flat colors"
+        who = f"fisherman (mocap, {looks})" if self.animator is self.fisherman else "robot (procedural)"
         self.statusBar().showMessage(f"{score}     {who}: {self.animator.gait.name} {self.animator.speed:4.1f} m/s     {HELP}")
 
     def _steer(self) -> None:
@@ -94,6 +99,8 @@ class MainWindow(QMainWindow):
             other = self.robot if self.animator is self.fisherman else self.fisherman
             other.x, other.z, other.heading = self.animator.x, self.animator.z, self.animator.heading
             self.animator = self.view.animator = other
+        elif event.key() == Qt.Key.Key_T:
+            self.view.ai_textures = not self.view.ai_textures
         elif event.key() == Qt.Key.Key_R:
             self.game = self.view.game = Game()
         self._held.add(event.key())

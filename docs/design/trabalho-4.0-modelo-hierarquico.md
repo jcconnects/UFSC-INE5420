@@ -198,8 +198,9 @@ A cada quadro (`update(dt)`): avança a fase, calcula a pose da marcha e posicio
 A janela guarda as teclas seguradas (ignorando a repetição automática). A cada quadro, W/↑ e S/↓ somam
 "para dentro da tela" e "para a câmera", A/← e D/→ somam "para os lados"; o rumo é o da câmera
 (`yaw + 180°`) menos o ângulo dessa soma, então as direções seguem a câmera orbitada. Sem tecla de direção,
-`steer(None)`; Shift segurado pede correr; Espaço chama `jump()`. Se a janela perde o foco, as teclas
-são esquecidas (a soltura não chegaria) e o robô para.
+`steer(None)`; Shift segurado pede correr; Espaço chama `jump()`; C troca o personagem; T liga e desliga
+as texturas geradas por IA do pescador. Se a janela perde o foco, as teclas são esquecidas (a soltura
+não chegaria) e o robô para.
 
 ## O jogo (`game.py`)
 
@@ -356,7 +357,9 @@ lona quase não aparece.
 **4. Desenho.** `gl_view.py` sobe cada imagem uma vez (`upload_texture`: mipmaps e `GL_REPEAT`), e a
 display list de cada peça grava o `glBindTexture` e um `glTexCoord2f` por vértice. A face texturizada é
 branca e a textura a modula (`GL_MODULATE`), então a iluminação do pipeline fixo continua valendo sobre
-o tecido. A sombra usa a mesma geometria, sem cor nem textura.
+o tecido. A sombra usa a mesma geometria, sem cor nem textura. Cada peça tem ainda uma terceira display
+list, só com as cores do MTL: a tecla **T** troca, ao vivo, entre o pescador com as texturas da IA e o de
+antes, de cores chapadas.
 
 **Tema.** O tema sugerido para os personagens é o imaginário de Franklin Cascaes, que registrou a
 cultura açoriana da Ilha de Santa Catarina. O pescador açoriano e a vila piscatória vêm dessa mesma

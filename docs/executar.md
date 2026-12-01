@@ -234,6 +234,7 @@ uv run python -m trabalho4.main
 | **Pular** | **Espaço** |
 | **Nova rodada** | **R** |
 | **Trocar personagem** | **C** (pescador ↔ robô) |
+| **Texturas da IA no pescador** | **T** (liga/desliga: cores chapadas ↔ texturas geradas por IA) |
 | **Orbitar a câmera** | arrastar com o botão esquerdo |
 | **Zoom** | scroll do mouse |
 
@@ -249,8 +250,9 @@ Roteiro rápido:
    é um salto reto: ele freia no agachamento e voa à frente à velocidade que tinha, como o robô. Os dois
    alcançam os atuns. Nas curvas ele gira sobre o pé apoiado; trocar de direção ou de marcha no
    meio de uma transição continua de onde ela está. As peças do modelo do Blender seguem os ossos do
-   esqueleto capturado pela pilha de matrizes. Aperte **C** para o robô; os passos seguintes descrevem o
-   robô.
+   esqueleto capturado pela pilha de matrizes. Aperte **T** para tirar as texturas geradas por IA (o
+   pescador volta às cores chapadas do modelo) e **T** de novo para recolocá-las. Aperte **C** para o
+   robô; os passos seguintes descrevem o robô.
 2. Robô parado: membros esquerdos em laranja, direitos em azul. A hierarquia é
    pelve → tronco → cabeça e braços (ombro → cotovelo → mão), e pelve → coxa → canela → pé.
 3. Segure **W** (andar, ~1,1 m/s): os passos começam no lugar e se alongam; o pé de apoio fica cravado
