@@ -36,5 +36,5 @@ def load_fisherman() -> tuple[MocapAnimator, dict[str, list[Face]]]:
     """The steerable fisherman and his mesh parts, one list of faces per joint."""
     captures = {name: load_bvh((ASSETS / "mocap" / file).read_text()) for name, (file, *_) in CLIPS.items()}
     clips = {name: Clip(name, captures[name], start, end, loop) for name, (_, start, end, loop) in CLIPS.items()}
-    parts = load_parts((ASSETS / "fisherman.obj").read_text(), (ASSETS / "fisherman.mtl").read_text())
+    parts = load_parts((ASSETS / "fisherman.obj").read_text(), (ASSETS / "fisherman.mtl").read_text(), str(ASSETS))
     return MocapAnimator(clips, captures["walk"].skeleton()), parts
